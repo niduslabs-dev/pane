@@ -42,7 +42,8 @@
 
 ---
 
-The emulator runs without a window of its own, and Pane shows it in one clean window. It talks to the emulator over the emulator's own interface, so nothing is installed on the device to make it work.
+- The emulator runs without a window of its own, and Pane shows it in one clean window.
+- Pane talks to the emulator over the emulator's own interface, so nothing is installed on the device to make it work.
 
 A [Nidus Labs](https://niduslabs.dev) app. *A home for little ideas.*
 
@@ -132,6 +133,8 @@ Pane is signed with a Developer ID and notarized by Apple.
 
 ### Show all emulators in Pane
 
+<!-- (check): this section and Uninstalling still describe 1.0's shadow SDK and shell blocks. Since 1.1 the switch wraps the real SDK's emulator launcher instead (docs/decisions.md). -->
+
 > [!NOTE]
 > An optional switch in Pane's Settings, off by default. When it's on, an emulator started anywhere, such as from Expo or a terminal, opens in Pane without its own window. To do that it changes your shell setup:
 >
@@ -144,7 +147,11 @@ Pane is signed with a Developer ID and notarized by Apple.
 
 ## Updating
 
-Pane updates itself with [Sparkle](https://sparkle-project.org). Once a day it checks the latest release on GitHub. With "Install updates automatically" on (the default), it downloads in the background and installs when Pane quits. Click **Restart to update** to install straight away. To check now, choose **Check for Updates…** in the Pane menu.
+- Pane updates itself with [Sparkle](https://sparkle-project.org).
+- Once a day it checks the latest release on GitHub.
+- With "Install updates automatically" on (the default), it downloads in the background and installs when Pane quits.
+- Click **Restart to update** to install straight away.
+- To check now, choose **Check for Updates…** in the Pane menu.
 
 ---
 
@@ -195,7 +202,8 @@ Your emulators, virtual devices and Android SDK are not touched.
 
 4. Open `build/Pane.app`.
 
-`scripts/swift.sh` runs `swift` with Homebrew's LLVM build settings removed, which otherwise break Xcode's toolchain. Local builds are signed ad hoc and don't update themselves.
+- `scripts/swift.sh` runs `swift` with Homebrew's LLVM build settings removed, which otherwise break Xcode's toolchain.
+- Local builds are signed ad hoc and don't update themselves.
 
 ---
 

@@ -1,9 +1,12 @@
 # Pane: tokens to add
 
-Pane adopted the studio's generated tokens on 2026-11-17: shared values come from `Sources/Pane/Theme/ThemeTokens.swift` (`scripts/sync-tokens.sh`), and both `Theme.swift` and `Kit/Kit.swift` read it. What's left is below: Pane's own values still written in those two files. Each row is a proposal for Jatin; until he decides, the value stays where it is, named, with its reason. None is a new raw value. Moved here from the adoption plan (`studio/pane/adoption.md`, deleted 2026-11-19; git keeps the full value-by-value table).
+Pane's own values still written in `Theme.swift` and `Kit/Kit.swift`, with no studio token yet. Each row is a proposal for Jatin.
 
-- **Kit keeps its names.** `Kit.*` is a table of `ThemeTokens` reads plus Drop's own values, so the call sites didn't move. Renaming every call site to `ThemeTokens.*` would make Pane's kit files differ from Drop's line by line and break the both-ways sync; do it when Drop adopts the tokens.
-- **Engine values stay in `Theme`** (`Theme.Timing`, `Diagnostics`, `Export`, snapping, frame and screen geometry limits, `Notice` and `Drop` durations): they are not design values. `tools/design/checks/static` on Pane finds only these, outside the theme files.
+- Shared values already come from `Sources/Pane/Theme/ThemeTokens.swift` (`scripts/sync-tokens.sh`), adopted 2026-11-17. Both `Theme.swift` and `Kit/Kit.swift` read it.
+- Until Jatin decides a row, its value stays where it is, named, with its reason. None is a new raw value.
+- The full value-by-value table from adoption: git history of the workspace's `studio/pane/adoption.md`.
+- **Kit keeps its names.** `Kit.*` is a table of `ThemeTokens` reads plus Drop's own values, so call sites didn't move. Why: renaming every call site to `ThemeTokens.*` would make Pane's kit files differ from Drop's line by line and break the both-ways sync. Do it when Drop adopts the tokens.
+- **Engine values stay in `Theme`** (`Theme.Timing`, `Diagnostics`, `Export`, snapping, frame and screen geometry limits, `Notice` and `Drop` durations). Why: they aren't design values. `tools/design/checks/static` on Pane finds only these, outside the theme files.
 
 | Where | Values | Proposal |
 |---|---|---|
