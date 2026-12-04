@@ -18,24 +18,66 @@ Decided 2026-11-16 and 2026-11-17 unless a date or board says otherwise.
 
 ### Scope and stack
 
-| Decision | Why |
-|---|---|
-| **Android emulator only** | Physical phones would need scrcpy's protocol. The iOS Simulator would need private Apple frameworks |
-| **Transport: the emulator's own gRPC interface** (`EmulatorController`), straight from Swift with gRPC Swift 2. No helper process for the stream | WebRTC isn't in the macOS emulator build |
-| **Repo:** public, GPL-3.0, like Drop. A Swift package with no Xcode project, Swift 6, macOS 15+ | |
-| **Code generation:** a pinned `protoc` release downloaded into a gitignored folder. The generated Swift is committed | No Homebrew install |
-| **Unsandboxed** | The App Sandbox blocks the discovery folder |
+**Android emulator only**
+
+- Physical phones would need scrcpy's protocol.
+- The iOS Simulator would need private Apple frameworks.
+
+**Transport: the emulator's own gRPC interface** (`EmulatorController`)
+
+- Straight from Swift with gRPC Swift 2.
+- No helper process for the stream.
+- WebRTC isn't in the macOS emulator build.
+
+**Repo**
+
+- Public, GPL-3.0, like Drop.
+- A Swift package with no Xcode project, Swift 6, macOS 15+.
+
+**Code generation**
+
+- A pinned `protoc` release downloaded into a gitignored folder. No Homebrew install.
+- The generated Swift is committed.
+
+**Unsandboxed**
+
+- The App Sandbox blocks the discovery folder.
 
 ### Frame
 
-| Decision | Why |
-|---|---|
-| **Our own frame,** drawn from the device's screen size (body, bezel, side buttons) | Fits any emulator. Google's Pixel skins aren't bundled or downloaded: their licence is stated only in a sibling file's header, and "Pixel" is a trademark |
-| **No camera cutout drawn** (board 26, approved 2026-11-22) | Android already draws it into the frames it streams and screenshots |
-| **Frame buttons work** like the iOS Simulator's: nearly flush with a light outline, the nearest slides out when the pointer comes within 24 pt, pushes in while pressed. Click power or volume to press it; holding power passes through (power menu). Sent as key events over gRPC | |
-| **Buttons per kind, from one set** (board 28, approved 2026-11-22): every kind uses `Theme.Frame.buttons` (power at 150 pt, volume up at 232, volume down at 278, at the 700 pt reference height times the frame's scale). Only the edge and the end the points are measured from change | No table keyed by model, nothing measured from Google's artwork |
-| **The device kind comes from `config.ini`, not the name** (board 28). The switcher glyph follows (changes board 20, which went by name) | |
-| **Fold control** (board 28): Fold/Unfold (⇧⌘F) and a Posture submenu with only the AVD's postures, in More and the Device menu, foldables only. Both call `setPosture`. A refusal says "Couldn't change the posture." No hinge-angle slider | The tick and label follow the emulator's posture notifications, so a fold from adb moves them too |
+**Our own frame**
+
+- Drawn from the device's screen size (body, bezel, side buttons).
+- Fits any emulator.
+- Google's Pixel skins aren't bundled or downloaded: their licence is stated only in a sibling file's header, and "Pixel" is a trademark.
+
+**No camera cutout drawn** (board 26, approved 2026-11-22)
+
+- Android already draws it into the frames it streams and screenshots.
+
+**Frame buttons work like the iOS Simulator's**
+
+- Nearly flush with a light outline.
+- The nearest slides out when the pointer comes within 24 pt, and pushes in while pressed.
+- Click power or volume to press it; holding power passes through (power menu).
+- Sent as key events over gRPC.
+
+**Buttons per kind, from one set** (board 28, approved 2026-11-22)
+
+- Every kind uses `Theme.Frame.buttons`: power at 150 pt, volume up at 232, volume down at 278, at the 700 pt reference height times the frame's scale.
+- Only the edge and the end the points are measured from change.
+- No table keyed by model, nothing measured from Google's artwork.
+
+**The device kind comes from `config.ini`, not the name** (board 28)
+
+- The switcher glyph follows (changes board 20, which went by name).
+
+**Fold control** (board 28)
+
+- Fold/Unfold (⇧⌘F) and a Posture submenu with only the AVD's postures, in More and the Device menu, foldables only.
+- Both call `setPosture`. A refusal says "Couldn't change the posture."
+- No hinge-angle slider.
+- The tick and label follow the emulator's posture notifications, so a fold from adb moves them too.
 
 Button placement per kind:
 
@@ -46,48 +88,124 @@ Button placement per kind:
 
 Device kind rules:
 
-| Kind | Rule |
-|---|---|
-| Foldable | `hw.sensor.hinge=yes`, a hinge count above 0, a posture list matching its angle definitions (Android Studio's rule), and no `hw.resizable.configs` |
-| Tablet | A phone or tablet image (`tag.id` default, google_apis, google_apis_playstore, google_atd, aosp_atd) with a short side of at least 600 dp |
-| Phone | Everything else, Automotive, Desktop, TV and Wear included |
+**Foldable** (Android Studio's rule)
+
+- `hw.sensor.hinge=yes`.
+- A hinge count above 0.
+- A posture list matching its angle definitions.
+- No `hw.resizable.configs`.
+
+**Tablet**
+
+- A phone or tablet image (`tag.id` default, google_apis, google_apis_playstore, google_atd, aosp_atd).
+- A short side of at least 600 dp.
+
+**Phone**
+
+- Everything else, Automotive, Desktop, TV and Wear included.
 
 Flip and fold-out reshapes follow board 27, unverified.
 
 ### Window and chrome
 
-| Decision | Why |
-|---|---|
-| **Chrome matches Apple's Device Hub** (measured with the Accessibility API): traffic lights, then the device name over model and Android version, left-aligned. More as a real toolbar item. Under the device a 36 pt glass capsule (Home, Screenshot, Record) and a 36 pt glass circle (Rotate) | |
-| No full screen: the green button zooms to Fit Screen. Back is an edge swipe | |
-| **Home and Rotate are our own symbols,** drawn by `scripts/make-symbols.py` from measurements of Device Hub's toolbar | Never from Apple's artwork |
-| **Glass window in light mode too.** Recorded as a deviation in `AGENTS.md` | Jatin's choice (the studio guide says solid paper) |
-| **Window menu sizes like the Simulator's:** Physical Size, Point Accurate (1 dp = 1 pt), Pixel Accurate (1 px = 1 backing pixel), Fit Screen (Command-1 to 4), Zoom In and Out. Fit Screen the first time, then the last mode per emulator. Pixel Accurate may run past the screen edge, as in Simulator | |
-| **Menus are Pane's own panels** (`PaneMenu`), never `NSMenu`. The menu bar keeps native items with the same commands | `NSMenu` can't be shown or captured while Pane is in the background |
-| **Tools share one pattern:** the toolbar swaps to a pill with the tool's name and Done. Clicks, scrolls, keys and frame buttons stay in Pane. Esc or Done ends it. One tool at a time | |
-| **One window per emulator.** Closing the last window quits Pane and leaves emulators running | |
-| **Destructive confirmations:** Cancel is the primary and the default. The destructive action is the secondary style | |
+**Chrome matches Apple's Device Hub** (measured with the Accessibility API)
+
+- Traffic lights, then the device name over model and Android version, left-aligned.
+- More as a real toolbar item.
+- Under the device a 36 pt glass capsule (Home, Screenshot, Record) and a 36 pt glass circle (Rotate).
+
+**No full screen**
+
+- The green button zooms to Fit Screen.
+- Back is an edge swipe.
+
+**Home and Rotate are our own symbols**
+
+- Drawn by `scripts/make-symbols.py` from measurements of Device Hub's toolbar.
+- Never from Apple's artwork.
+
+**Glass window in light mode too**
+
+- Jatin's choice (the studio guide says solid paper).
+- Recorded as a deviation in `AGENTS.md`.
+
+**Window menu sizes like the Simulator's**
+
+- Physical Size, Point Accurate (1 dp = 1 pt), Pixel Accurate (1 px = 1 backing pixel), Fit Screen (Command-1 to 4), Zoom In and Out.
+- Fit Screen the first time, then the last mode per emulator.
+- Pixel Accurate may run past the screen edge, as in Simulator.
+
+**Menus are Pane's own panels** (`PaneMenu`), never `NSMenu`
+
+- `NSMenu` can't be shown or captured while Pane is in the background.
+- The menu bar keeps native items with the same commands.
+
+**Tools share one pattern**
+
+- The toolbar swaps to a pill with the tool's name and Done.
+- Clicks, scrolls, keys and frame buttons stay in Pane.
+- Esc or Done ends it. One tool at a time.
+
+**One window per emulator**
+
+- Closing the last window quits Pane and leaves emulators running.
+
+**Destructive confirmations**
+
+- Cancel is the primary and the default.
+- The destructive action is the secondary style.
 
 ### Emulators, capture and input
 
-| Decision | Why |
-|---|---|
-| **No emulator running:** the frame stays and the screen offers Start plus "Choose another emulator" | The window keeps its shape when the emulator boots |
-| **Pane starts emulators** as well as attaching to running ones. The emulator runs headless (`-no-window`) | Pane is how it is seen |
-| **Pane never starts one on its own.** Only Start and Restart do | |
-| **Record** saves the frames Pane already receives as H.264 `.mov` (variable frame rate, the emulator's frame times) | |
-| **Screenshots** are full-size PNGs from the emulator | |
-| Both are named like macOS's own captures and go where macOS screenshots go (`location` in `com.apple.screencapture`), else the Desktop | |
-| **Scrolling is a touch drag,** not `WheelEvent` | Phone AVDs have no wheel device, so the emulator drops wheel events |
+**No emulator running**
+
+- The frame stays and the screen offers Start plus "Choose another emulator".
+- The window keeps its shape when the emulator boots.
+
+**Pane starts emulators**
+
+- As well as attaching to running ones.
+- The emulator runs headless (`-no-window`). Pane is how it is seen.
+
+**Pane never starts one on its own**
+
+- Only Start and Restart do.
+
+**Record and screenshots**
+
+- Record saves the frames Pane already receives as H.264 `.mov` (variable frame rate, the emulator's frame times).
+- Screenshots are full-size PNGs from the emulator.
+- Both are named like macOS's own captures and go where macOS screenshots go (`location` in `com.apple.screencapture`), else the Desktop.
+
+**Scrolling is a touch drag, not `WheelEvent`**
+
+- Phone AVDs have no wheel device, so the emulator drops wheel events.
 
 ## How it works
 
-| Part | How |
-|---|---|
-| Discovery | Each running emulator writes `~/Library/Caches/TemporaryItems/avd/running/pid_<pid>.ini` with `grpc.port` and `grpc.token`. Pane watches that folder (FSEvents, no polling) and authenticates with `authorization: Bearer <token>`. gRPC is on by default since emulator 37.2.13 |
-| Frames | `streamScreenshot` in RGBA at the view's pixel size (set both width and height, or it ignores scaling). Restarted only on resize (debounced) or rotation. The emulator sends a frame only when the screen changes. Metal wasn't needed (42 to 59 fps while scrolling) |
-| Rotation | The physical model's z angle, as Android Studio does. The emulator eases the angle, so a turn can briefly report another orientation; Pane follows only the one it asked for |
-| Input | One long-lived `streamInputEvent` call for mouse, touch, scroll and keys. Window points map to device pixels through the drawn screen rectangle and the rotation. A release is always sent when the pointer leaves or the window loses focus, so no touch sticks |
+### Discovery
+
+- Each running emulator writes `~/Library/Caches/TemporaryItems/avd/running/pid_<pid>.ini` with `grpc.port` and `grpc.token`.
+- Pane watches that folder (FSEvents, no polling) and authenticates with `authorization: Bearer <token>`.
+- gRPC is on by default since emulator 37.2.13.
+
+### Frames
+
+- `streamScreenshot` in RGBA at the view's pixel size (set both width and height, or it ignores scaling).
+- Restarted only on resize (debounced) or rotation.
+- The emulator sends a frame only when the screen changes.
+- Metal wasn't needed (42 to 59 fps while scrolling).
+
+### Rotation
+
+- The physical model's z angle, as Android Studio does.
+- The emulator eases the angle, so a turn can briefly report another orientation. Pane follows only the one it asked for.
+
+### Input
+
+- One long-lived `streamInputEvent` call for mouse, touch, scroll and keys.
+- Window points map to device pixels through the drawn screen rectangle and the rotation.
+- A release is always sent when the pointer leaves or the window loses focus, so no touch sticks.
 
 ### Live screen size (board 27, 2026-11-22)
 
@@ -181,10 +299,12 @@ An emulator update replaces `sdk/emulator` whole, so the wrapper goes with it. s
 
 | Risk | Answer |
 |---|---|
-| Raw frames are large (10.4 MB full size) | Pane asks for the view's size. Full-size frames double the latency and data, and Pane drops frames (measured 2026-11-17) |
-| The proto can change between emulator versions | The copied protos are pinned and the emulator version is checked at runtime |
+| Raw frames are large (10.4 MB full size) | Pane asks for the view's size (see below) |
+| The proto can change between emulator versions | Copied protos pinned, emulator version checked at runtime |
 | Auth may move to JWT only | The key-file route is the fallback |
 | Emulator 37.2.13 crashes under any screen stream | See `AGENTS.md`, "The emulator build" |
+
+- Full-size frames double the latency and data, and Pane drops frames (measured 2026-11-17).
 
 ## Not in v1
 
