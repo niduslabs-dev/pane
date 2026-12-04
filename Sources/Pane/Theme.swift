@@ -393,15 +393,21 @@ enum Theme {
         static let recording = T.Colour.Role.recording.nsColor
         /// The screenshot flash over the device screen: `CaptureFlash.colour`.
         static let captureFlash = CaptureFlash.colour.nsColor
-        /// The frame follows the palette (App palettes 8c, approved 2026-12-04): its body is
-        /// neutral step 4 and the empty screen step 2, in both modes, with the hairline round it.
-        static let frameBody = T.Scale.Neutral.step4.nsColor
-        static let frameEdge = T.Colour.Role.hairline.nsColor
+        /// The frame follows the palette (App palettes 8c, approved 2026-12-04). Its body is
+        /// neutral step 6 in light and step 4 in dark: step 4 measured 1.07:1 on the light paper
+        /// glass and the frame all but vanished (Jatin, 2026-12-04). The empty screen is step 2.
+        static let frameBody = split(light: T.Scale.Neutral.step6, dark: T.Scale.Neutral.step4)
+        /// Round the body: step 7 in light, since the light hairline is step 6, the body itself;
+        /// the hairline in dark and under Increase Contrast.
+        static let frameEdge = split(
+            light: T.Scale.Neutral.step7, dark: T.Colour.Role.hairline,
+            lightContrast: T.Colour.Role.hairline)
         static let frameInnerEdge = dynamic(light: 0xFFFFFF, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.06)
-        /// The side buttons: two neutral steps past the body (6), and one more (7) near the
-        /// pointer or pressed.
-        static let frameButton = T.Scale.Neutral.step6.nsColor
-        static let frameButtonNear = T.Scale.Neutral.step7.nsColor
+        /// The side buttons sit on the glass beside the body. Light: step 7, a step past the body,
+        /// and step 5 near the pointer or pressed (lighter, as the frame's buttons always lit up;
+        /// step 8 is a control boundary, far too heavy). Dark: steps 6 and 7.
+        static let frameButton = split(light: T.Scale.Neutral.step7, dark: T.Scale.Neutral.step6)
+        static let frameButtonNear = split(light: T.Scale.Neutral.step5, dark: T.Scale.Neutral.step7)
         static let frameButtonEdge = T.App.Pane.Colour.frameButtonEdge.nsColor
         /// Behind the live picture before its first frame.
         static let screenOff = T.App.Pane.Colour.screenOff.nsColor
@@ -412,6 +418,14 @@ enum Theme {
         static let screenSecondaryEdge = T.Colour.Role.hairline.nsColor
         /// The press shade on the empty screen's capsules.
         static let screenShade = T.Colour.Role.toolbarShade.nsColor
+
+        /// Light (and light Increase Contrast, unless given) from one token, dark from another.
+        static func split(light: ThemeColour, dark: ThemeColour, lightContrast: ThemeColour? = nil) -> NSColor {
+            ThemeColour(
+                light: light.light, dark: dark.dark, lightContrast: (lightContrast ?? light).lightContrast,
+                darkContrast: dark.darkContrast
+            ).nsColor
+        }
 
         /// One fixed value in light and another in dark, the same under Increase Contrast.
         static func dynamic(_ light: ThemeColour.RGBA, dark: ThemeColour.RGBA) -> NSColor {

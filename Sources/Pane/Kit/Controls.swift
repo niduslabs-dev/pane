@@ -348,7 +348,7 @@ private struct NidusSwitchBody: View {
                     .opacity(!configuration.isOn && contrast == .increased ? 1 : 0)
             }
             .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                Circle().fill(Kit.Colour.onTile)
+                Circle().fill(configuration.isOn ? Kit.Colour.switchKnob : Kit.Colour.onTile)
                     .shadow(
                         color: .black.opacity(Kit.Control.knobShadowOpacity), radius: Kit.Control.knobShadowRadius,
                         y: Kit.Control.knobShadowY
