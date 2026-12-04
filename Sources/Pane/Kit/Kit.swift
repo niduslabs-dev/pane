@@ -61,9 +61,10 @@ enum Kit {
         /// The popup and the centred window, and onboarding.
         static let panelTint = T.Colour.Role.glassTint.swiftUI
         static let panelTintOpacity = T.Opacity.glassTint
-        /// Settings' window behind its groups (Drop's own).
-        static let settingsTint = Color(nsColor: NSColor(hex: 0x18171D))
-        static let settingsTintOpacity: Double = 0.88
+        /// Settings' window behind its groups: the window ground (`surfaceBase` dark), a step
+        /// deeper than the popup's tint.
+        static let settingsTint = T.Colour.Role.surfaceBase.dark.opaque.swiftUI
+        static let settingsTintOpacity = Double(T.Colour.Role.surfaceBase.dark.alpha)
         /// Reduce Transparency or Increase Contrast: solid ink (`surfaceBaseSolid`), the popup
         /// and the windows alike, the same as the emulator window's.
         static let solid = T.Colour.Role.surfaceBaseSolid.dark.swiftUI
@@ -312,13 +313,17 @@ enum Kit {
     /// The kit's colours: the shared roles, each with its Increase Contrast values, resolved
     /// through `ColourLook`.
     enum Colour {
-        /// Moss: the accent in both modes. White on it is 4.98:1.
+        /// The solid accent: signal blue in light, a glowing light blue in dark with the ground
+        /// as its label (`onAccent`).
         static let accent = T.Colour.Role.actionPrimary.swiftUI
         static let accentHover = T.Colour.Role.actionPrimaryHover.swiftUI
         static let accentPressed = T.Colour.Role.actionPrimaryPressed.swiftUI
         /// Links and accent icons: a shade under moss on light, light moss on dark.
         static let link = T.Colour.Role.link.swiftUI
         static let onAccent = T.Colour.Role.onAction.swiftUI
+        /// White in both modes: the glyph on an app's coloured tile, and the switch knob. The
+        /// dark glow's `onAccent` turns dark, which these must not.
+        static let onTile = T.Colour.Role.onAction.light.swiftUI
         /// Body text.
         static let bodyText = T.Colour.Role.textPrimary.swiftUI
         /// Captions, subtitles, info lines.
@@ -354,20 +359,15 @@ enum Kit {
         static let infoFill = T.Colour.Role.surfaceCard.swiftUI
         /// Green status icons (signed, notarized, done steps).
         static let good = T.Colour.Role.Status.good.swiftUI
-        /// The Installed check's fill, with white on it in both modes (5.3:1).
+        /// The Installed check's fill, with `onAccent` on it.
         static let success = T.Colour.Role.Status.success.swiftUI
         static let warnFill = T.Colour.Role.Status.warningFill.swiftUI
         static let warnText = T.Colour.Role.Status.warningText.swiftUI
-        /// Drop's own warn-card title, a step darker than `warnText`.
-        static let warnTitle = Color(
-            nsColor: NSColor(name: nil) { appearance in
-                switch ColourLook(appearance) {
-                case .light: NSColor(hex: 0x4A2F00)
-                case .lightContrast: NSColor(hex: 0x2E1D00)
-                case .dark: NSColor(hex: 0xF5D3A1)
-                case .darkContrast: NSColor(hex: 0xFFE7C4)
-                }
-            })
+        /// The warn card's title, a step darker than `warnText` (Drop's own, no token yet).
+        static let warnTitle = ThemeColour(
+            light: .init(0x4A2F00), dark: .init(0xF5D3A1), lightContrast: .init(0x2E1D00),
+            darkContrast: .init(0xFFE7C4)
+        ).swiftUI
         /// The warn icon, and Install Anyway (4.67:1 on white).
         static let warning = T.Colour.Role.Status.warning.swiftUI
         static let errorFill = T.Colour.Role.Status.dangerFill.swiftUI

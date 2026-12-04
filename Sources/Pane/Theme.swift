@@ -380,11 +380,10 @@ enum Theme {
         static let actionPrimaryHover = T.Colour.Role.actionPrimaryHover.nsColor
         static let actionPrimaryPressed = T.Colour.Role.actionPrimaryPressed.nsColor
         static let onAction = T.Colour.Role.onAction.nsColor
-        /// Text on the always-dark off screen.
-        static let screenTitle = T.Colour.Brand.paper.nsColor
-        static let screenMeta = T.Colour.Role.textSecondary.alwaysDark.nsColor
-        /// `link` on the dark screen: moss for dark surfaces.
-        static let screenLink = T.Colour.Role.link.alwaysDark.nsColor
+        /// Text on the empty screen (`screenEmpty`), which follows the mode.
+        static let screenTitle = T.Colour.Role.textPrimary.nsColor
+        static let screenMeta = T.Colour.Role.textSecondary.nsColor
+        static let screenLink = T.Colour.Role.link.nsColor
         static let icon = T.Colour.Role.toolbarIcon.nsColor
         /// The toolbar capsules and More button when transparency is reduced.
         static let pill = T.Colour.Role.surfacePill.nsColor
@@ -394,22 +393,25 @@ enum Theme {
         static let recording = T.Colour.Role.recording.nsColor
         /// The screenshot flash over the device screen: `CaptureFlash.colour`.
         static let captureFlash = CaptureFlash.colour.nsColor
-        static let frameBody = T.App.Pane.Colour.frameBody.nsColor
-        static let frameEdge = T.App.Pane.Colour.frameEdge.nsColor
+        /// The frame follows the palette (App palettes 8c, approved 2026-12-04): its body is
+        /// neutral step 4 and the empty screen step 2, in both modes, with the hairline round it.
+        static let frameBody = T.Scale.Neutral.step4.nsColor
+        static let frameEdge = T.Colour.Role.hairline.nsColor
         static let frameInnerEdge = dynamic(light: 0xFFFFFF, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.06)
-        static let frameButton = T.App.Pane.Colour.frameButton.nsColor
-        /// A button near the pointer or pressed: slightly lighter.
-        static let frameButtonNear = T.App.Pane.Colour.frameButtonNear.nsColor
+        /// The side buttons: two neutral steps past the body (6), and one more (7) near the
+        /// pointer or pressed.
+        static let frameButton = T.Scale.Neutral.step6.nsColor
+        static let frameButtonNear = T.Scale.Neutral.step7.nsColor
         static let frameButtonEdge = T.App.Pane.Colour.frameButtonEdge.nsColor
         /// Behind the live picture before its first frame.
         static let screenOff = T.App.Pane.Colour.screenOff.nsColor
-        /// The screen with nothing on it: no emulator, starting, booting.
-        static let screenEmpty = T.App.Pane.Colour.screenEmpty.nsColor
-        /// The secondary capsule on the always-dark screen (Show emulators in Finder, Stop).
-        static let screenSecondary = T.Colour.Role.actionSecondary.alwaysDark.nsColor
-        static let screenSecondaryEdge = T.Colour.Role.hairline.alwaysDark.nsColor
-        /// The press shade on the always-dark screen's capsules.
-        static let screenShade = T.Colour.Role.toolbarShade.alwaysDark.nsColor
+        /// The screen with nothing on it (no emulator, starting, booting): neutral step 2.
+        static let screenEmpty = T.Scale.Neutral.step2.nsColor
+        /// The secondary capsule on the empty screen (Show emulators in Finder, Stop).
+        static let screenSecondary = T.Colour.Role.actionSecondary.nsColor
+        static let screenSecondaryEdge = T.Colour.Role.hairline.nsColor
+        /// The press shade on the empty screen's capsules.
+        static let screenShade = T.Colour.Role.toolbarShade.nsColor
 
         /// One fixed value in light and another in dark, the same under Increase Contrast.
         static func dynamic(_ light: ThemeColour.RGBA, dark: ThemeColour.RGBA) -> NSColor {
