@@ -6,6 +6,10 @@ them short, one change per line, with no full stop at the end. Add a `## X.Y.Z` 
 before tagging `vX.Y.Z`. Pane also bundles this file: Settings' What's new lists every
 section up to the running version.
 
+## 1.2.2
+
+- New app icon
+
 ## 1.2.1
 
 - Refreshed colours in signal blue, with a deeper dark mode
