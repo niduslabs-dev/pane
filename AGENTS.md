@@ -1,6 +1,6 @@
 # Pane
 
-A Mac app that mirrors an Android emulator in a clean window, inside a device frame we draw, and forwards clicks, scrolls, keys and frame-button presses to it over the emulator's own gRPC interface (`EmulatorController`). It also starts emulators headless. Android emulator only. Released on GitHub (1.0.3 is the latest tag); what's open is in the workspace's `STATUS.md`.
+A Mac app that mirrors an Android emulator in a clean window, inside a device frame we draw, and forwards clicks, scrolls, keys and frame-button presses to it over the emulator's own gRPC interface (`EmulatorController`). It also starts emulators headless. Android emulator only. Released on GitHub (`gh release list` shows the latest); what's open is in the workspace's `STATUS.md`.
 
 - How it works and why: `docs/decisions.md`; releasing: `docs/releasing.md`; tokens still to add: `docs/tokens-to-add.md`. Research with sources: `~/Work/personal/.claude/research/emulator-mirror-grpc.md`.
 - Design boards: [Pane design](https://artifacts.niduslabs.dev/pane/boards). Studio design rules: `../studio/design/mac-apps.md`.
