@@ -75,17 +75,22 @@ import Testing
 }
 
 @Suite struct EmulatorLauncherTests {
-    @Test func startsHeadlessWithoutSavingASnapshot() {
+    @Test func startsHeadlessWithTheAVDsOwnSnapshotBehaviour() {
         #expect(
             EmulatorLauncher.arguments(avdName: "dev_android36") == [
-                "-avd", "dev_android36", "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot-save",
+                "-avd", "dev_android36", "-no-window", "-no-audio", "-no-boot-anim",
             ])
+    }
+
+    @Test func snapshotModesAddTheirArguments() {
+        #expect(EmulatorLauncher.arguments(avdName: "a", snapshots: .coldBoot).suffix(1) == ["-no-snapshot"])
+        #expect(EmulatorLauncher.arguments(avdName: "a", snapshots: .dontSave).suffix(1) == ["-no-snapshot-save"])
     }
 
     @Test func soundCanBeLeftOn() {
         #expect(
             EmulatorLauncher.arguments(avdName: "dev_android36", withoutSound: false) == [
-                "-avd", "dev_android36", "-no-window", "-no-boot-anim", "-no-snapshot-save",
+                "-avd", "dev_android36", "-no-window", "-no-boot-anim",
             ])
     }
 

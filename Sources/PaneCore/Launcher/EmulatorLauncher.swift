@@ -21,11 +21,15 @@ public struct LaunchedEmulator {
 /// Starts an AVD headless and stops emulators by PID.
 ///
 /// Pane is how a headless emulator is seen, so it runs with no window or boot animation,
-/// without sound unless Settings says otherwise, and never saves a snapshot on exit (a cold boot each time, as Jatin runs it).
+/// without sound unless Settings says otherwise, and with the AVD's own snapshot behaviour
+/// unless Settings picks another (`SnapshotMode`).
 /// The binary never runs through a shell.
 public enum EmulatorLauncher {
-    public static func arguments(avdName: String, withoutSound: Bool = true) -> [String] {
-        ["-avd", avdName, "-no-window"] + (withoutSound ? ["-no-audio"] : []) + ["-no-boot-anim", "-no-snapshot-save"]
+    public static func arguments(
+        avdName: String, withoutSound: Bool = true, snapshots: SnapshotMode = .avdDefault
+    ) -> [String] {
+        ["-avd", avdName, "-no-window"] + (withoutSound ? ["-no-audio"] : []) + ["-no-boot-anim"]
+            + snapshots.arguments
     }
 
     /// Why a launch through the helper failed.
@@ -116,10 +120,11 @@ public enum EmulatorLauncher {
     /// crash in its graphics code says why (a Metal assertion is printed, not put in the crash
     /// report), so Pane keeps them.
     public static func launch(
-        executable: URL, avdName: String, withoutSound: Bool = true, outputLog: URL? = nil, helper: Helper?,
+        executable: URL, avdName: String, withoutSound: Bool = true, snapshots: SnapshotMode = .avdDefault,
+        outputLog: URL? = nil, helper: Helper?,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) async throws -> LaunchedEmulator {
-        let arguments = arguments(avdName: avdName, withoutSound: withoutSound)
+        let arguments = arguments(avdName: avdName, withoutSound: withoutSound, snapshots: snapshots)
         guard let helper else {
             return try launchDirectly(executable: executable, arguments: arguments, outputLog: outputLog)
         }
@@ -211,12 +216,18 @@ public enum EmulatorLauncher {
         }
     }
 
-    /// Asks a process to quit (SIGTERM), then kills it (SIGKILL) if it is still alive after
-    /// `gracePeriod`. Returns once it is gone or `gracePeriod + killWait` has passed.
+    /// Stops a process: first `askToQuit` (for an emulator, `adb emu kill`, which saves its
+    /// snapshot on the way out), waiting up to `gracePeriod`; then SIGTERM and, if it is still
+    /// alive after another `gracePeriod`, SIGKILL. Returns once it is gone or the waits have passed.
     public static func stop(
-        pid: Int32, gracePeriod: Duration, killWait: Duration, pollInterval: Duration
+        pid: Int32, gracePeriod: Duration, killWait: Duration, pollInterval: Duration,
+        askToQuit: (@Sendable () async -> Void)? = nil
     ) async -> Bool {
         guard pid > 0, EmulatorDiscovery.processIsAlive(pid) else { return true }
+        if let askToQuit {
+            await askToQuit()
+            if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval) { return true }
+        }
         kill(pid, SIGTERM)
         if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval) { return true }
         kill(pid, SIGKILL)

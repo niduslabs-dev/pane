@@ -3,8 +3,8 @@ import Foundation
 /// The script that takes the place of `<sdk>/emulator/emulator` while "Show all emulators in
 /// Pane" is on. The real launcher sits beside it as `emulator-real`.
 ///
-/// - An AVD launch (`@name`, `-avd name`) asks Pane to show that AVD (`open -g -b <bundle id>`,
-///   which starts Pane in the background when it isn't running), then runs the real launcher
+/// - An AVD launch (`@name`, `-avd name`) asks Pane to show that AVD (`open -b <bundle id>`,
+///   which starts Pane when it isn't running and brings its window forward), then runs the real launcher
 ///   with `-no-window` added (before any `-qemu`, whose arguments are QEMU's).
 /// - `-no-window`, `-qt-hide-window` (Android Studio's tool window), info calls
 ///   (`-list-avds`, `-version`…) and `PANE_TAKEOVER=0` pass through untouched and never open Pane.
@@ -27,7 +27,7 @@ public enum TakeoverWrapper {
         precondition(bundleID.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" })
         return """
             #!/bin/sh
-            \(marker) v1
+            \(marker) v2
             # Written by Pane ("Show all emulators in Pane"). Turning the setting off puts the real
             # launcher (emulator-real, beside this file) back. A launch of an AVD runs headless and
             # opens in Pane; everything else goes straight through.
@@ -51,7 +51,7 @@ public enum TakeoverWrapper {
             done
             if [ -z "$avd" ] || [ $pass = 1 ]; then exec "$REAL" "$@"; fi
 
-            open -g -b '\(bundleID)' "pane://attach?avd=$avd" --args --attach "$avd" >/dev/null 2>&1 || exec "$REAL" "$@"
+            open -b '\(bundleID)' "pane://attach?avd=$avd" --args --attach "$avd" >/dev/null 2>&1 || exec "$REAL" "$@"
 
             count=$#
             added=0

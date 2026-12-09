@@ -164,6 +164,8 @@ final class PaneModel {
     /// The emulators Pane started (any window), by the PID each registered with. Pane only
     /// ever stops these without asking.
     private static var ownedEmulatorPIDs: Set<Int32> = []
+    /// Shutdowns still saving or exiting, by AVD name. A Start for the same AVD waits for its.
+    private static var pendingShutdowns: [String: Task<Void, Never>] = [:]
     /// Failed tries since the connection last worked; drives the backoff.
     private(set) var reconnectAttempt = 0
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
@@ -386,6 +388,7 @@ final class PaneModel {
         status = .starting
         isSlowStart = false
         let withoutSound = settings.startsWithoutSound
+        let snapshots = settings.snapshotMode
         let ticket = PendingLaunch()
         pendingLaunch = ticket
         let helper = EmulatorLauncher.helperURL().map {
@@ -393,11 +396,14 @@ final class PaneModel {
         }
         if helper == nil { log.info("No Pane Emulator helper in the bundle; starting the emulator as Pane's child") }
         startTask?.cancel()
+        let shutdown = Self.pendingShutdowns[avdName]
         startTask = Task { [weak self] in
+            await shutdown?.value
+            guard !Task.isCancelled else { return }
             let launched: LaunchedEmulator
             do {
                 launched = try await EmulatorLauncher.launch(
-                    executable: executable, avdName: avdName, withoutSound: withoutSound,
+                    executable: executable, avdName: avdName, withoutSound: withoutSound, snapshots: snapshots,
                     outputLog: EmulatorLauncher.outputLog(avdName: avdName), helper: helper)
             } catch {
                 guard let self else { return }
@@ -515,6 +521,12 @@ final class PaneModel {
         }
     }
 
+    /// `adb emu kill` for `emulator`: a quit that lets it save its snapshot. Nil without an adb.
+    private static func quitRequest(for emulator: RunningEmulator) -> (@Sendable () async -> Void)? {
+        guard let adb = Adb(emulator: emulator) else { return nil }
+        return { _ = try? await adb.run(["emu", "kill"], timeout: Theme.Timing.stopGracePeriod) }
+    }
+
     /// Restarts the emulator on screen. Callers confirm first unless `ownsEmulator`.
     func restartEmulator() {
         guard let current = emulator else { return }
@@ -523,6 +535,7 @@ final class PaneModel {
         reconnectTask?.cancel()
         let avdName = current.avdName
         let profile = profile
+        let quit = Self.quitRequest(for: current)
         log.info("Restarting \(avdName, privacy: .public), PID \(current.pid)")
         disconnect()
         Self.ownedEmulatorPIDs.remove(current.pid)
@@ -532,7 +545,7 @@ final class PaneModel {
         startTask = Task { [weak self] in
             _ = await EmulatorLauncher.stop(
                 pid: current.pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
-                pollInterval: Theme.Timing.stopPoll)
+                pollInterval: Theme.Timing.stopPoll, askToQuit: quit)
             guard let self, !Task.isCancelled else { return }
             self.launch(avdName: avdName, profile: profile)
         }
@@ -550,11 +563,15 @@ final class PaneModel {
         Self.ownedEmulatorPIDs.remove(current.pid)
         forgetLaunch()
         status = .noEmulator
-        Task {
+        let quit = Self.quitRequest(for: current)
+        let avdName = current.avdName
+        let shutdown = Task {
             _ = await EmulatorLauncher.stop(
                 pid: current.pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
-                pollInterval: Theme.Timing.stopPoll)
+                pollInterval: Theme.Timing.stopPoll, askToQuit: quit)
+            await MainActor.run { _ = Self.pendingShutdowns.removeValue(forKey: avdName) }
         }
+        Self.pendingShutdowns[avdName] = shutdown
     }
 
     /// The emulator switcher's "Show in this window": attaches to a running AVD at once; one

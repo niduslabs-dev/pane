@@ -36,8 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.mainMenu = MainMenu.make(target: self)
         FocusVisibility.shared.start()
         let launchAttach = AttachRequest.avdName(fromArguments: CommandLine.arguments)
-        // Opened by the emulator wrapper: stay in the background, as `open -g` asked.
-        let activates = launchAttach == nil && !WindowPresence.isBackgroundCheck
+        let activates = !WindowPresence.isBackgroundCheck
         let first = openWindow(showing: nil, activate: activates)
         if activates { NSApp.activate() }
         started = true
@@ -240,11 +239,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let idle = controllers.filter { $0.model.emulator == nil && $0.model.status != .starting }
         switch roster.placement(for: avd, idle: idle.map { ObjectIdentifier($0) }) {
         case .existing(let id), .reuse(let id):
-            controllers.first { ObjectIdentifier($0) == id }?.model.requestAttach(avdName: avd)
+            guard let controller = controllers.first(where: { ObjectIdentifier($0) == id }) else { return }
+            controller.model.requestAttach(avdName: avd)
+            bringForward(controller)
         case .newWindow:
-            // Stays behind whatever is in front: the wrapper opened Pane in the background.
-            openWindow(showing: avd, activate: false).model.requestAttach(avdName: avd)
+            let controller = openWindow(showing: avd, activate: !WindowPresence.isBackgroundCheck)
+            controller.model.requestAttach(avdName: avd)
+            bringForward(controller)
         }
+    }
+
+    /// Puts a window in front, for an emulator the user just launched from the command line.
+    /// Background checks leave it where it is.
+    private func bringForward(_ controller: PaneWindowController) {
+        guard !WindowPresence.isBackgroundCheck else { return }
+        NSApp.activate()
+        controller.window.makeKeyAndOrderFront(nil)
     }
 
     #if DEBUG
@@ -516,6 +526,8 @@ final class PaneWindow: NSWindow {
         hosting.sizingOptions = []
         contentView = GlassBackgroundView(content: hosting)
         registerForDraggedTypes([.fileURL])
+        hosting.dragTarget = self
+        hosting.registerForDraggedTypes([.fileURL])
     }
 
     // MARK: Dropping files (the window is the drop target; the screen shows the highlight)
@@ -613,6 +625,26 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     private var pointerTracking: NSTrackingArea?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Where file drags go. The hosting view covers the whole window, so it is the view the
+    /// drag meets first; it hands each step to the window's drop handlers.
+    weak var dragTarget: PaneWindow?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        dragTarget?.draggingEntered(sender) ?? []
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        dragTarget?.draggingUpdated(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { dragTarget?.draggingExited(sender) }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) { dragTarget?.draggingEnded(sender) }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        dragTarget?.performDragOperation(sender) ?? false
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

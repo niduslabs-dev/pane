@@ -237,7 +237,7 @@ When on (Settings), every emulator launched from the SDK Pane wraps runs headles
 ### The wrapper
 
 - Sits in the real SDK (`Sources/PaneTakeover/TakeoverWrapper.swift`): `<sdk>/emulator/emulator` becomes a script, and the real launcher is `emulator-real` beside it.
-- An AVD launch (`@name`, `-avd name`) asks Pane to show it (`open -g -b <Pane's bundle id> pane://attach?avd=… --args --attach …`, which starts Pane in the background when it isn't running), then `exec`s the real launcher with `-no-window` (before any `-qemu`).
+- An AVD launch (`@name`, `-avd name`) asks Pane to show it (`open -b <Pane's bundle id> pane://attach?avd=… --args --attach …`, which starts Pane when it isn't running and brings that emulator's window to the front; Jatin, 2026-12-09), then `exec`s the real launcher with `-no-window` (before any `-qemu`).
 - Pass through, never opening Pane: `-no-window`, `-qt-hide-window` (Studio's tool window), info calls and `PANE_TAKEOVER=0`.
 - When `open` fails (Pane in the Trash), the emulator runs as without Pane, window and all.
 - No path is baked in, so Pane can move.

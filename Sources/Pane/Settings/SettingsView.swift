@@ -110,6 +110,12 @@ struct SettingsView: View {
                 group("Emulators", anchorsInfo: true) {
                     takeoverRow
                     SwitchRow(title: "Start emulators without sound", isOn: $settings.startsWithoutSound)
+                    SettingsRow("Snapshots") {
+                        NidusSelect(
+                            label: "Snapshots", selection: settings.snapshotMode, options: SnapshotMode.options
+                        ) { settings.snapshotMode = $0 }
+                        .accessibilityIdentifier("settings-snapshots")
+                    }
                 }
                 group("Capture") {
                     SettingsRow("Save to") {
@@ -324,6 +330,17 @@ enum SaveChoice: Hashable {
         options.append(
             SelectOption(value: .choose, label: "Choose folder\u{2026}", accessibilityLabel: "Choose folder"))
         return options
+    }
+}
+
+extension SnapshotMode {
+    @MainActor
+    static var options: [SelectOption<SnapshotMode>] {
+        [
+            SelectOption(value: .avdDefault, label: "AVD default", accessibilityLabel: "AVD default"),
+            SelectOption(value: .dontSave, label: "Don't save on exit", accessibilityLabel: "Don't save on exit"),
+            SelectOption(value: .coldBoot, label: "Always cold boot", accessibilityLabel: "Always cold boot"),
+        ]
     }
 }
 

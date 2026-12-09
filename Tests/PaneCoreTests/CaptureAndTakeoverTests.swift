@@ -297,7 +297,7 @@ import Testing
     @Test func anAvdLaunchOpensPaneAndRunsHeadless() throws {
         let result = try run(["@Pixel_9"])
         #expect(result.argv == "@Pixel_9|-no-window|")
-        #expect(result.opened == "-g -b dev.niduslabs.pane.test pane://attach?avd=Pixel_9 --args --attach Pixel_9 ")
+        #expect(result.opened == "-b dev.niduslabs.pane.test pane://attach?avd=Pixel_9 --args --attach Pixel_9 ")
         #expect(try run(["-avd", "X", "-qemu", "-m", "2048"]).argv == "-avd|X|-no-window|-qemu|-m|2048|")
     }
 

@@ -18,6 +18,7 @@ final class PaneSettings {
         includesDeviceFrame = defaults.bool(forKey: Key.includeDeviceFrame)
         selectedAVDName = defaults.string(forKey: Key.selectedAVD)
         startsWithoutSound = defaults.object(forKey: Key.startWithoutSound) as? Bool ?? true
+        snapshotMode = defaults.string(forKey: Key.snapshotMode).flatMap(SnapshotMode.init(rawValue:)) ?? .avdDefault
         captureFolderPath = defaults.string(forKey: Key.captureFolderPath)
         takeoverSDKPath = defaults.string(forKey: Key.takeoverSDK)
         captureDestination = CaptureDestination(
@@ -39,6 +40,12 @@ final class PaneSettings {
     /// off, as Pane has always started them.
     var startsWithoutSound: Bool {
         didSet { defaults.set(startsWithoutSound, forKey: Key.startWithoutSound) }
+    }
+
+    /// What started emulators do with their snapshot: applies the next time Pane starts one.
+    /// The AVD's own behaviour unless changed.
+    var snapshotMode: SnapshotMode {
+        didSet { defaults.set(snapshotMode.rawValue, forKey: Key.snapshotMode) }
     }
 
     /// Save to: macOS's screenshot folder, the Desktop, or a chosen folder.
@@ -141,6 +148,7 @@ final class PaneSettings {
         static let includeDeviceFrame = "includeDeviceFrame"
         static let selectedAVD = "selectedAVD"
         static let startWithoutSound = "startWithoutSound"
+        static let snapshotMode = "snapshotMode"
         static let captureDestination = "captureDestination"
         static let captureFolderPath = "captureFolderPath"
         static let sizeMode = "sizeMode."
