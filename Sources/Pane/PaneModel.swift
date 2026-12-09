@@ -21,11 +21,15 @@ final class PaneModel {
         /// Connected, Android still booting.
         case booting
         case live
+        /// Shut Down was chosen and the emulator hasn't exited yet (it saves its snapshot first).
+        case shuttingDown
         /// Can't reach a running emulator (canvas error state).
         case failed
     }
 
     private(set) var status: Status = .noEmulator
+    /// The AVD being shut down, for the title while `status` is `.shuttingDown`.
+    private(set) var shuttingDownAVDName: String?
     private(set) var emulator: RunningEmulator?
     private(set) var profile = DeviceProfile()
     private(set) var layout = DeviceFrameLayout(spec: Theme.Frame.spec, deviceSize: Theme.Frame.fallbackDeviceSize)
@@ -206,12 +210,13 @@ final class PaneModel {
         let state: TitleRow.State =
             switch status {
             case .noEmulator: .noEmulator
-            case .starting: .starting
+            case .starting, .shuttingDown: .starting
             case .connecting, .booting, .live: .connected
             case .failed: .failed
             }
         return TitleRow(
-            state: state, emulatorName: emulator?.avdName, startingName: launchedAVDName, selected: selectedAVD,
+            state: state, emulatorName: emulator?.avdName, startingName: launchedAVDName ?? shuttingDownAVDName,
+            selected: selectedAVD,
             profile: profile)
     }
 
@@ -337,7 +342,7 @@ final class PaneModel {
                 status = .noEmulator
             }
         }
-        guard emulator == nil else { return }
+        guard emulator == nil, status != .shuttingDown else { return }
         #if DEBUG
             // `-PaneNoAutoAttach YES` keeps the no-emulator screen up while one runs, so checks
             // can show the menu's Running tag and attach from it.
@@ -368,6 +373,7 @@ final class PaneModel {
     /// Start button calls this: Pane never starts an emulator on its own.
     func startSelectedEmulator() {
         log.info("Start pressed")
+        guard status != .shuttingDown else { return }
         reloadAVDs()
         guard let avd = selectedAVD else {
             startProblem = "No emulators set up."
@@ -562,14 +568,18 @@ final class PaneModel {
         disconnect()
         Self.ownedEmulatorPIDs.remove(current.pid)
         forgetLaunch()
-        status = .noEmulator
-        let quit = Self.quitRequest(for: current)
         let avdName = current.avdName
-        let shutdown = Task {
+        shuttingDownAVDName = avdName
+        status = .shuttingDown
+        let quit = Self.quitRequest(for: current)
+        let shutdown = Task { [weak self] in
             _ = await EmulatorLauncher.stop(
                 pid: current.pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
                 pollInterval: Theme.Timing.stopPoll, askToQuit: quit)
-            await MainActor.run { _ = Self.pendingShutdowns.removeValue(forKey: avdName) }
+            _ = Self.pendingShutdowns.removeValue(forKey: avdName)
+            guard let self, self.status == .shuttingDown, self.shuttingDownAVDName == avdName else { return }
+            self.shuttingDownAVDName = nil
+            self.status = .noEmulator
         }
         Self.pendingShutdowns[avdName] = shutdown
     }

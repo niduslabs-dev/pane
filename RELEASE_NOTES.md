@@ -10,7 +10,7 @@ section up to the running version.
 
 - Emulators keep their last state by default
 - New Snapshots setting: keep state, don't save, or always cold boot
-- Shut Down saves the emulator's state first
+- Shut Down saves the emulator's state first and shows its progress
 - The emulator command now opens its window in front
 - Fixed dragging files onto the window
 

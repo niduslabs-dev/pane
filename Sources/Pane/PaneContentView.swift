@@ -87,7 +87,7 @@ struct DeviceFrameView: View {
             Group {
                 switch model.status {
                 case .noEmulator: NoEmulatorScreen(model: model)
-                case .starting, .booting, .connecting: ProgressScreen(model: model)
+                case .starting, .booting, .connecting, .shuttingDown: ProgressScreen(model: model)
                 case .live, .failed: EmptyView()
                 }
             }

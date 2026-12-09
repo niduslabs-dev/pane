@@ -122,6 +122,7 @@ struct ProgressScreen: View {
         switch model.status {
         case .starting: model.isSlowStart ? "Still starting. This can take a minute." : "Starting \(model.title)…"
         case .booting: "Booting Android…"
+        case .shuttingDown: "Shutting down \(model.title)…"
         default: model.reconnectAttempt > 0 ? "Reconnecting…" : "Connecting…"
         }
     }
