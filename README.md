@@ -133,15 +133,13 @@ Pane is signed with a Developer ID and notarized by Apple.
 
 ### Show all emulators in Pane
 
-<!-- (check): this section and Uninstalling still describe 1.0's shadow SDK and shell blocks. Since 1.1 the switch wraps the real SDK's emulator launcher instead (docs/decisions.md). -->
-
 > [!NOTE]
-> An optional switch in Pane's Settings, off by default. When it's on, an emulator started anywhere, such as from Expo or a terminal, opens in Pane without its own window. To do that it changes your shell setup:
+> An optional switch in Pane's Settings, off by default. When it's on, an emulator started anywhere, such as from Expo or a terminal, opens in Pane without its own window. It changes two things:
 >
-> - It creates a wrapper SDK folder at `~/Library/Android/pane-sdk` that links to your real SDK. Only the emulator launcher is replaced.
-> - It adds a marked block to `~/.config/fish/config.fish`, `~/.zprofile` and `~/.zshrc` that points `ANDROID_HOME` at the wrapper. Each file is backed up first, next to it, as `<file>.pane-backup-<date>`.
+> - Inside your Android SDK, the emulator launcher (`emulator/emulator`) becomes a small script that opens Pane. The original is kept beside it as `emulator-real`.
+> - A small launch agent, `~/Library/LaunchAgents/dev.niduslabs.pane.takeover-repair.plist`, puts the script back after an emulator update.
 >
-> Turning the switch off removes the block and the folder. If Pane is missing, the wrapper runs the real emulator unchanged. While it's on, install SDK packages from Android Studio, or pass `--sdk_root` to `sdkmanager` as above.
+> Your shell files and `ANDROID_HOME` are not touched, and `sdkmanager` works as usual. Turning the switch off restores the original launcher and removes the agent. If Pane is missing, the emulator opens as usual, window and all.
 
 ---
 
@@ -157,13 +155,15 @@ Pane is signed with a Developer ID and notarized by Apple.
 
 ## Uninstalling
 
-1. If **Show all emulators in Pane** is on, turn it off in Settings first. That removes the wrapper folder and the shell block.
+1. If **Show all emulators in Pane** is on, turn it off in Settings first. That restores the original emulator launcher and removes the launch agent.
 2. Quit Pane and move it from Applications to the Trash.
 3. Optionally, delete what it leaves behind:
    - `~/Library/Preferences/dev.niduslabs.pane.plist` (settings and window positions)
    - `~/Library/Caches/dev.niduslabs.pane` and `~/Library/HTTPStorages/dev.niduslabs.pane` (update checks)
-   - `~/Library/Logs/Pane` (output of emulators Pane started)
-   - the `.pane-backup-<date>` copies next to your fish and zsh config files, if you used the switch
+   - `~/Library/Logs/Pane` (output of emulators Pane started, and of the launch agent)
+   - if you used the switch in Pane 1.0, the `.pane-backup-<date>` copies next to your fish and zsh config files
+
+If you moved Pane to the Trash with the switch still on, the emulator keeps working. To clean up by hand, run `launchctl bootout gui/$(id -u)/dev.niduslabs.pane.takeover-repair`, delete that plist, then `mv <sdk>/emulator/emulator-real <sdk>/emulator/emulator`.
 
 Your emulators, virtual devices and Android SDK are not touched.
 
