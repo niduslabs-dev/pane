@@ -7,8 +7,8 @@ private typealias T = ThemeTokens
 /// Every size, colour and type style Pane draws with, named after `studio/design/mac-apps.md` and the
 /// approved board on the Pane design canvas. Shared values read `ThemeTokens` (the studio's
 /// generated tokens, `scripts/sync-tokens.sh`); change one in `assets/tokens.json`, never here.
-/// The numbers still written out are Pane's own, with no token yet (`studio/pane/adoption.md`,
-/// group C). Views never hold raw numbers.
+/// The numbers still written out are engine values (timings, limits) or Pane's own layout
+/// positions (`docs/tokens-to-add.md`). Views never hold raw numbers.
 enum Theme {
     /// The studio spacing scale (design guide 1.1).
     enum Space {
@@ -27,8 +27,9 @@ enum Theme {
     enum Screen {
         /// Between the title and its meta line.
         static let lineGap = Space.xxs
-        /// Above the Start capsule (the board's 20 on top of the 4 pt line gap).
-        static let actionGap: CGFloat = 20
+        /// Above the Start capsule (the board's 20 on top of the 4 pt line gap; off the scale on
+        /// purpose, board 3).
+        static let actionGap = T.App.Pane.Size.Screen.actionGap
         /// Above "Choose another emulator" (the board's 12 on top of the line gap).
         static let linkGap = Space.m
         static let horizontalPadding = Space.xxl
@@ -49,7 +50,7 @@ enum Theme {
         static let hairlineIncreasedContrast = T.Border.hairlineIncreasedContrast
         static let horizontalPadding = Space.xxl
         static let gap = Space.m
-        static let glyphSize: CGFloat = 40
+        static let glyphSize = T.App.Pane.Size.ErrorCard.glyph
         /// Extra room above the button (the board's 4 on top of the 12 pt gap).
         static let actionExtraGap = Space.xxs
     }
@@ -58,7 +59,7 @@ enum Theme {
     enum Capsule {
         static let height = T.Size.Button.height
         /// Start on the screen is a little wider than a standard capsule, as on the board.
-        static let startPadding: CGFloat = 20
+        static let startPadding = T.App.Pane.Size.Screen.startPaddingX
         static let standardPadding = T.Size.Button.paddingX
         /// The secondary capsule's edge on the dark screen.
         static let border = T.Border.control
@@ -165,15 +166,15 @@ enum Theme {
         /// From the end of the system's traffic lights to the title (Device Hub: 80 → 108).
         static let titleGap = T.App.Pane.Size.TitleRow.titleLeading
         /// Used until the window reports where its traffic lights end.
-        static let fallbackTitleLeading: CGFloat = 108
+        static let fallbackTitleLeading = T.App.Pane.Size.TitleRow.fallbackLeading
         /// Room kept clear of the title on the right; More is a real toolbar item over it.
-        static let titleRowTrailingPadding: CGFloat = 56
+        static let titleRowTrailingPadding = T.App.Pane.Size.TitleRow.trailingPadding
         static let titleLineSpacing: CGFloat = 0
         /// The narrowest the window gets: the switcher, the widest menu drawn inside the window,
         /// with its edge margin on both sides. A narrow device's smallest screen grows to it.
         static let minWidth = Menu.switcherWidth + 2 * Menu.edgeMargin
         /// How far a second window opens down and right of the one in front.
-        static let cascadeStep: CGFloat = 28
+        static let cascadeStep = T.App.Pane.Size.Window.cascadeStep
     }
 
     /// The reshape when the device's screen changes shape: a fold, an unfold or a turn (board
@@ -231,15 +232,11 @@ enum Theme {
 
     /// The flash over the device screen when a screenshot lands (`captureFlash`, board 18).
     enum CaptureFlash {
-        /// Pane's own value until `app.pane.opacity.captureFlash` is a token
-        /// (`studio/pane/adoption.md`).
-        static let peakOpacity: Double = 0.5
+        static let peakOpacity = T.App.Pane.Opacity.captureFlash
         static let fadeDuration = T.Motion.Duration.fade
-        /// White in both modes, as the device's own camera flash is (`captureFlash.yaml`, params
-        /// colour). Pane's own value until `app.pane.color.captureFlash` is a token
-        /// (`studio/pane/adoption.md`). Board 18 drew `brand.paper`; white was approved with the
-        /// build (`AGENTS.md`, Design deviations).
-        static let colour = ThemeColour(fixed: .init(0xFFFFFF))
+        /// White in both modes, as the device's own camera flash is (`captureFlash.yaml`). Board 18
+        /// drew `brand.paper`; white was approved with the build (`AGENTS.md`, Design deviations).
+        static let colour = T.App.Pane.Colour.captureFlash
     }
 
     /// The window's glass: behind-window blur under an ink tint in dark (`inkGlass`) and a
@@ -269,9 +266,9 @@ enum Theme {
         static let bodyRadius = T.App.Pane.Size.Frame.bodyRadius
         static let screenRadius = T.App.Pane.Size.Frame.screenRadius
         /// The body's outer hairline, then a body-coloured gap, then a faint inner ring.
-        static let edgeWidth: CGFloat = 1
-        static let innerEdgeInset: CGFloat = 3
-        static let innerEdgeWidth: CGFloat = 0.5
+        static let edgeWidth = T.App.Pane.Size.Frame.edgeWidth
+        static let innerEdgeInset = T.App.Pane.Size.Frame.innerEdgeInset
+        static let innerEdgeWidth = T.App.Pane.Size.Frame.innerEdgeWidth
         /// How far a button stands proud of the body at rest (the layout's depth).
         static let buttonDepth = T.App.Pane.Size.Frame.buttonDepth
         /// Out when the pointer comes near, as the iOS Simulator's buttons slide out.
@@ -283,16 +280,22 @@ enum Theme {
         static let buttonSpringResponse = T.App.Pane.Motion.Spring.frameButton.response
         static let buttonSpringDamping = T.App.Pane.Motion.Spring.frameButton.dampingFraction
         /// The faint light outline every button has.
-        static let buttonEdgeWidth: CGFloat = 0.75
-        static let buttonCornerRadius: CGFloat = 2
+        static let buttonEdgeWidth = T.App.Pane.Size.Frame.buttonEdgeWidth
+        static let buttonCornerRadius = T.App.Pane.Size.Frame.buttonRadius
         static let buttonHitDepth = T.App.Pane.Size.Frame.buttonHitDepth
-        static let buttonHitOutset: CGFloat = 4
+        static let buttonHitOutset = T.App.Pane.Size.Frame.buttonHitOutset
         /// The one set of buttons (board 2), on the right edge from the top end. Every kind
         /// uses these offsets and lengths; only the edge and the end change (board 28).
         static let buttons = [
-            FrameButtonSpec(button: .power, edge: .right, end: .top, offset: 150, length: 56),
-            FrameButtonSpec(button: .volumeUp, edge: .right, end: .top, offset: 232, length: 46),
-            FrameButtonSpec(button: .volumeDown, edge: .right, end: .top, offset: 278, length: 46),
+            FrameButtonSpec(
+                button: .power, edge: .right, end: .top, offset: T.App.Pane.Size.Frame.Power.offset,
+                length: T.App.Pane.Size.Frame.Power.length),
+            FrameButtonSpec(
+                button: .volumeUp, edge: .right, end: .top, offset: T.App.Pane.Size.Frame.VolumeUp.offset,
+                length: T.App.Pane.Size.Frame.VolumeUp.length),
+            FrameButtonSpec(
+                button: .volumeDown, edge: .right, end: .top, offset: T.App.Pane.Size.Frame.VolumeDown.offset,
+                length: T.App.Pane.Size.Frame.VolumeDown.length),
         ]
 
         /// Where each kind's buttons go in its natural orientation (board 28): a phone, a
@@ -334,8 +337,8 @@ enum Theme {
         static let link = T.TypeScale.callout.font
         /// The secondary capsule on the dark screen, and adb's reason behind Details.
         static let screenSecondary = T.TypeScale.bodyMedium.font
-        static let statusDetail = Font.system(size: 11, design: .monospaced)
-        static let cardTitle = Font.system(size: 15)
+        static let statusDetail = T.TypeScale.captionMono.font
+        static let cardTitle = T.TypeScale.sectionTitleRegular.font
         static let cardBody = T.TypeScale.callout.font
         static let status = T.TypeScale.callout.font
         static let menuRow = T.TypeScale.body.font
@@ -402,7 +405,7 @@ enum Theme {
         static let frameEdge = split(
             light: T.Scale.Neutral.step7, dark: T.Colour.Role.hairline,
             lightContrast: T.Colour.Role.hairline)
-        static let frameInnerEdge = dynamic(light: 0xFFFFFF, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.06)
+        static let frameInnerEdge = T.App.Pane.Colour.frameInnerEdge.nsColor
         /// The side buttons sit on the glass beside the body. Light: step 7, a step past the body,
         /// and step 5 near the pointer or pressed (lighter, as the frame's buttons always lit up;
         /// step 8 is a control boundary, far too heavy). Dark: steps 6 and 7.
@@ -430,27 +433,6 @@ enum Theme {
         /// One fixed value in light and another in dark, the same under Increase Contrast.
         static func dynamic(_ light: ThemeColour.RGBA, dark: ThemeColour.RGBA) -> NSColor {
             ThemeColour(light: light, dark: dark, lightContrast: light, darkContrast: dark).nsColor
-        }
-
-        /// A colour for light and dark, with optional Increase Contrast variants (which default
-        /// to the normal ones).
-        static func dynamic(
-            light: UInt32, lightAlpha: CGFloat = 1, dark: UInt32, darkAlpha: CGFloat = 1,
-            contrastLight: UInt32? = nil, contrastLightAlpha: CGFloat? = nil,
-            contrastDark: UInt32? = nil, contrastDarkAlpha: CGFloat? = nil
-        ) -> NSColor {
-            NSColor(name: nil) { appearance in
-                switch ColourLook(appearance) {
-                case .darkContrast:
-                    return NSColor(hex: contrastDark ?? dark, alpha: contrastDarkAlpha ?? darkAlpha)
-                case .lightContrast:
-                    return NSColor(hex: contrastLight ?? light, alpha: contrastLightAlpha ?? lightAlpha)
-                case .dark:
-                    return NSColor(hex: dark, alpha: darkAlpha)
-                case .light:
-                    return NSColor(hex: light, alpha: lightAlpha)
-                }
-            }
         }
     }
 }
@@ -524,12 +506,13 @@ extension Theme {
         static let errorDuration: Duration = .seconds(5)
         static let bottomInset = Space.xl
         static let paddingH = Space.m
-        static let height: CGFloat = 28
+        static let height = T.App.Pane.Size.Notice.height
         static let gap = Space.s
         static let hairline = T.Border.hairline
-        static let shadowOpacity: Double = 0.3
-        static let shadowRadius: CGFloat = 8
-        static let shadowY: CGFloat = 3
+        static let shadowOpacity = Double(T.App.Pane.Shadow.notice.colour.light.alpha)
+        /// SwiftUI's shadow radius is half the token's blur.
+        static let shadowRadius = T.App.Pane.Shadow.notice.blur / 2
+        static let shadowY = T.App.Pane.Shadow.notice.y
         static let fadeDuration = T.Motion.Duration.fade
         /// The pill is at most the device screen less this on each side (320 pt on board 18's
         /// 368 pt screen); a long folder name truncates in the middle. Relative, not a fixed
@@ -544,7 +527,8 @@ extension Theme {
 
     /// Sheets (design guide, Sheet): Open Link and Custom Location.
     enum Sheet {
-        static let width: CGFloat = 355
+        /// Narrower than `size.sheet.confirmationWidth` to fit the window (a recorded deviation).
+        static let width = T.App.Pane.Size.confirmationSheetWidth
         static let inset = Space.xl
         static let descriptionGap = Space.s
         static let bodyGap = Space.l
@@ -562,8 +546,7 @@ extension Theme {
         static let recentLabelInset = Space.xxs
         static let cardInset = Space.xxs
         static let cardRadius = T.Radius.card
-        /// Off the scale: a recent link's row is 9 + 14 + 9, so two fit the board's card.
-        static let rowPaddingV: CGFloat = 9
+        static let rowPaddingV = Space.s
         static let hairline = T.Border.hairline
         static let rowRadius = T.Radius.menuRow
         static let rowPaddingH = Space.m
@@ -581,15 +564,16 @@ extension Theme {
     }
 
     enum InfoPopover {
-        static let width: CGFloat = 280
-        static let paddingH: CGFloat = 14
+        /// The card, padding included (`size.infoPopover.width`, shared with Drop).
+        static let width = T.Size.InfoPopover.width
+        static let paddingH = T.Size.InfoPopover.paddingX
         static let paddingV = Space.m
         static let radius = T.Radius.menu
         /// Under the card it explains, and in from the card's left edge.
         static let gap = Kit.Space.xs
-        static let leading: CGFloat = 150
+        static let leading = T.App.Pane.Size.InfoPopover.leading
         /// 12 pt text at the board's 1.45 line height.
-        static let lineSpacing: CGFloat = 5.4
+        static let lineSpacing = T.Size.InfoPopover.lineSpacing
     }
 
     /// The app icon in the update surfaces.
@@ -609,9 +593,9 @@ extension Theme {
     /// the emulators menu. Never an `NSMenu`, so the highlight is moss.
     enum Menu {
         static let width = T.Size.MenuPanel.width
-        static let switcherWidth: CGFloat = 262
-        static let submenuWidth: CGFloat = 150
-        static let switcherSubmenuWidth: CGFloat = 242
+        static let switcherWidth = T.Size.MenuPanel.switcherWidth
+        static let submenuWidth = T.Size.MenuPanel.submenuWidth
+        static let switcherSubmenuWidth = T.Size.MenuPanel.switcherSubmenuWidth
         static let inset = Space.xs
         static let radius = T.Radius.menu
         static let rowSpacing = Space.xxxs
@@ -621,7 +605,7 @@ extension Theme {
         static let rowRadius = T.Radius.menuRow
         static let rowPaddingH = T.Size.Select.rowPaddingX
         static let rowGap = T.Size.Select.rowIconGap
-        static let lineSpacing: CGFloat = 1
+        static let lineSpacing = T.Size.MenuPanel.lineSpacing
         static let checkSlot = T.Size.Select.checkSlot
         static let checkSize = T.Size.Select.check
         static let chevronSize = T.Size.Select.chevron
@@ -651,10 +635,9 @@ extension Theme {
         /// inside it (the board draws 20.8 of a 24-unit box).
         static let glyphSize = T.Size.Icon.rowLarge
         static let glyphArt: CGFloat = 14
-        /// The status dot on the glyph's bottom-right corner: 8 pt (proposed token
-        /// `app.pane.size.statusDot`, `../studio/pane/adoption.md`), overhanging the glyph by a
-        /// quarter of itself, with a `border.control` ring and halo.
-        static let statusDot: CGFloat = 8
+        /// The status dot on the glyph's bottom-right corner (`DeviceStatus`), overhanging the glyph
+        /// by a quarter of itself, with a `border.control` ring and halo.
+        static let statusDot = T.App.Pane.Size.statusDot
         static let statusDotOverhang = statusDot / 4
         static let statusDotRing = T.Border.control
         /// A row's own button (Open in new window): GlassToolbar's button, icon at
@@ -669,7 +652,7 @@ extension Theme {
     /// chevron and a hairline outline at rest, GlassToolbar's shades on hover and while
     /// pressed or open, the moss focus ring.
     enum TitleButton {
-        static let paddingH: CGFloat = 9
+        static let paddingH = T.App.Pane.Size.TitleButton.paddingX
         static let paddingV = Space.xxs
         static let radius = T.Radius.control
         static let hoverOpacity = T.Opacity.toolbarHover
@@ -679,7 +662,7 @@ extension Theme {
         static let focusRing = T.Border.focusRing
         static let focusRingOffset = T.Border.focusOffset
         static let chevronGap = Space.xs
-        static let chevronSize: CGFloat = 8
+        static let chevronSize = T.App.Pane.Size.TitleButton.chevron
     }
 
     /// The pill that takes the toolbar's place while a tool is on (boards 9 to 11): the tool's
@@ -695,9 +678,10 @@ extension Theme {
         static let buttonPaddingH = T.Size.Button.smallPaddingX
         static let hairline = T.Border.hairline
         static let buttonHairline = T.Border.control
-        static let shadowOpacity: Double = 0.10
-        static let shadowRadius: CGFloat = 1.5
-        static let shadowY: CGFloat = 1
+        static let shadowOpacity = Double(T.App.Pane.Shadow.modePill.colour.light.alpha)
+        /// SwiftUI's shadow radius is half the token's blur.
+        static let shadowRadius = T.App.Pane.Shadow.modePill.blur / 2
+        static let shadowY = T.App.Pane.Shadow.modePill.y
     }
 
     /// Inspect layout, Measure and Pick colour: what they draw over the live screen (boards 9
@@ -707,8 +691,8 @@ extension Theme {
         static let outlineWidth = T.App.Pane.Size.Chip.outline
         static let outlineRadius = T.Radius.sm
         /// The paper halo on each side of an outline or line, so it holds up on any app.
-        static let haloWidth: CGFloat = 1
-        static let guideDash: [CGFloat] = [4, 3]
+        static let haloWidth = T.App.Pane.Size.Tools.halo
+        static let guideDash = [T.App.Pane.Size.Tools.guideDash, T.App.Pane.Size.Tools.guideGap]
         /// Chips: a size on an outline, a distance on a guide, a length on a line, a hex.
         static let chipHeight = T.App.Pane.Size.Chip.height
         /// Chip text: `groupLabel` (11 medium) with fixed-width digits, so a changing number
@@ -720,35 +704,37 @@ extension Theme {
         static let chipGap = Space.xs
         static let chipRing = T.Border.hairline
         /// The pinned view's details card.
-        static let cardWidth: CGFloat = 250
+        static let cardWidth = T.App.Pane.Size.Tools.cardWidth
         static let cardPaddingH = Space.m
-        static let cardPaddingV: CGFloat = 10
+        static let cardPaddingV = T.App.Pane.Size.Tools.cardPaddingY
         static let cardRadius = T.Radius.menu
-        static let cardRowGap: CGFloat = 5
-        static let cardColumnGap: CGFloat = 10
-        static let cardKeyWidth: CGFloat = 52
+        static let cardRowGap = T.App.Pane.Size.Tools.cardRowGap
+        static let cardColumnGap = T.App.Pane.Size.Tools.cardColumnGap
+        static let cardKeyWidth = T.App.Pane.Size.Tools.cardKeyWidth
         /// One line of the card's 11 pt text, for placing the card.
-        static let cardLineHeight: CGFloat = 14
+        static let cardLineHeight = T.App.Pane.Size.Tools.cardLineHeight
         /// From the outline to the card, and from the screen's edge to either.
-        static let cardGap: CGFloat = 14
+        static let cardGap = T.App.Pane.Size.Tools.cardGap
         static let cardMargin = Space.s
-        static let cardShadowOpacity: Double = 0.3
-        static let cardShadowRadius: CGFloat = 10
-        static let cardShadowY: CGFloat = 8
+        static let cardShadowOpacity = Double(T.App.Pane.Shadow.toolCard.colour.light.alpha)
+        /// SwiftUI's shadow radius is half the token's blur.
+        static let cardShadowRadius = T.App.Pane.Shadow.toolCard.blur / 2
+        static let cardShadowY = T.App.Pane.Shadow.toolCard.y
         /// The measured line's end caps.
-        static let capLength: CGFloat = 12
+        static let capLength = T.App.Pane.Size.Tools.capLength
         /// The loupe: this many screen pixels on each side of the one under the pointer, each
         /// drawn 12 pt square, in a circle with a paper ring inside an ink ring.
         static let loupeRadius = 3
-        static let loupeCell: CGFloat = 12
-        static let loupePaperRing: CGFloat = 1.5
-        static let loupeInkRing: CGFloat = 1.5
+        static let loupeCell = T.App.Pane.Size.Tools.loupeCell
+        static let loupePaperRing = T.App.Pane.Size.Tools.loupePaperRing
+        static let loupeInkRing = T.App.Pane.Size.Tools.loupeInkRing
         /// From the pointer to the loupe's edge, and from the loupe to its chip.
-        static let loupeOffset: CGFloat = 14
+        static let loupeOffset = T.App.Pane.Size.Tools.loupeOffset
         static let loupeChipGap = Space.s
-        static let swatchSize: CGFloat = 10
-        static let swatchRadius: CGFloat = 3
-        static let loupeShadowOpacity: Double = 0.35
+        static let swatchSize = T.App.Pane.Size.Tools.swatch
+        static let swatchRadius = T.App.Pane.Size.Tools.swatchRadius
+        /// The loupe's shadow: the card's radius and offset, a little darker.
+        static let loupeShadowOpacity = Double(T.App.Pane.Shadow.loupe.colour.light.alpha)
         /// Measure locks a line to level or upright within this many degrees.
         static let axisSnapDegrees: CGFloat = 8
         /// Measure snaps an end to a view's edge within this many screen points.
@@ -774,7 +760,7 @@ extension Theme.Typeface {
     static let sheetLabel = T.TypeScale.groupLabel.font
     @MainActor static let toolChip = Font(Theme.Tools.chipFont)
     static let toolCard = T.TypeScale.caption.font.monospacedDigit()
-    static let modePill = Font.system(size: 12, weight: .medium)
+    static let modePill = T.TypeScale.calloutMedium.font
     static let modePillButton = T.TypeScale.callout.font
     static let menuShortcut = T.TypeScale.callout.font
     static let menuHeader = T.TypeScale.groupLabel.font
@@ -784,7 +770,7 @@ extension Theme.Typeface {
         size: T.TypeScale.callout.size, weight: T.TypeScale.callout.weight, family: .mono
     ).font
     static let sheetSecondary = T.TypeScale.bodyMedium.font
-    static let notice = Font.system(size: 12, weight: .medium)
+    static let notice = T.TypeScale.calloutMedium.font
 }
 
 extension Theme.Palette {

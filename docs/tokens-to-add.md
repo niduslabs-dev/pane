@@ -1,86 +1,27 @@
-# Pane: tokens to add
+# Pane: token follow-ups
 
-Pane's own values still written in `Theme.swift` and `Kit/Kit.swift`, with no studio token yet. Each item is a proposal for Jatin.
+Pane's tokens were settled on 2026-12-13. `Theme.swift` and `Kit/Kit.swift` now read `ThemeTokens` for every design value. What's left is below.
 
-- Shared values already come from `Sources/Pane/Theme/ThemeTokens.swift` (`scripts/sync-tokens.sh`), adopted 2026-11-17. Both `Theme.swift` and `Kit/Kit.swift` read it.
-- Until Jatin decides an item, its value stays where it is, named, with its reason. None is a new raw value.
-- The full value-by-value table from adoption: git history of the workspace's `studio/pane/adoption.md`.
-- **Kit keeps its names.** `Kit.*` is a table of `ThemeTokens` reads plus Drop's own values, so call sites didn't move. Why: renaming every call site to `ThemeTokens.*` would make Pane's kit files differ from Drop's line by line and break the both-ways sync. Do it when Drop adopts the tokens.
-- **Engine values stay in `Theme`** (`Theme.Timing`, `Diagnostics`, `Export`, snapping, frame and screen geometry limits, `Notice` and `Drop` durations). Why: they aren't design values. `tools/design/checks/static` on Pane finds only these, outside the theme files.
+- **What stays written in `Theme`:** engine values (`Theme.Timing`, `Diagnostics`, `Export`, snapping, the frame's screen heights and limits, `Notice` and `Drop` durations), `Theme.Menu`'s positions (`moreTop`, `switcherTop`, the submenu shift and drop) and `glyphArt`. They aren't shared design values.
+- **Kit keeps its names.** `Kit.*` is a table of `ThemeTokens` reads plus Drop's own values, so the kit files still copy between the apps.
 
-**`Theme.Screen.actionGap`, `Capsule.startPadding`**
+## Left for Drop (in Drop's repo)
 
-- Values: 20, 20.
-- Off the scale on purpose (board 3).
-- Proposal: `app.pane.size.screen.actionGap`, or move to 24.
+**Roll values**
+- Read the shared `motion.roll.*` tokens in Drop's `Theme.Motion.roll*`, as Pane's `Kit.Motion` does now. The values are the same as Drop's current ones.
 
-**`Theme.Sheet.rowPaddingV`**
+**ⓘ popover**
+- `size.infoPopover.width` is 296: the card, padding included. Drop's `Theme.Settings.infoWidth` (260) is the text's width, inside 16 of padding (292 in all).
+- At 296 (text 264), Drop's skip-prompt text takes 4 lines instead of 5, with no lone "launch." on the last line. Measured with `.claude/checks/tokens/wrap.swift`.
+- Pane's `Kit.Settings.infoWidth` (260) is Drop's copy and isn't read by Pane. Swap it for the token in both apps' kit files in the same session.
+- Optional: `size.infoPopover.paddingX` (14) and `lineSpacing` (5.4) are Pane's. Drop pads its native popover 16 on every side; adopt them or keep 16 as a named deviation.
 
-- Value: 9 (commented).
-- Proposal: `app.pane.size.recentRow.paddingY`, or 8.
+**Drop-only `Kit` values**
+- Listed in the workspace's `studio/drop/adoption.md`, settled with Drop's adoption.
 
-**`Theme.Sheet.width`**
+## Open for Pane
 
-- Value: 355.
-- A recorded deviation (`size.sheet.confirmationWidth` 420).
-- Proposal: `app.pane.size.sheet.width`.
-
-**`Theme.ErrorCard.glyphSize`, `TitleButton.paddingH` 9, `chevronSize` 8, `Notice.height` 28 and its shadow, `ModePill.shadow*`**
-
-- Proposal: `app.pane.size.*` and `app.pane.shadow.notice`, `shadow.modePill`.
-
-**`Theme.Typeface.statusDetail` (11 mono), `cardTitle` (15 regular), `modePill` and `notice` (12 medium)**
-
-- Proposal: type styles `type.captionMono`, `type.sectionTitleRegular`, `type.calloutMedium`.
-
-**`Theme.Drop.outlineWidth` 1.5, `scrimOpacity` 0.72**
-
-- Proposal: `app.pane.size.dropOutline` (or reuse `app.pane.size.chip.outline`), `app.pane.opacity.dropScrim`.
-
-**`Theme.CaptureFlash.peakOpacity`, `colour`**
-
-- Values: 0.5, white (`#FFFFFF`, both modes).
-- Proposal: `app.pane.opacity.captureFlash` and `app.pane.color.captureFlash`.
-- Contract: `contracts/apps/pane/captureFlash.yaml` (2026-11-17; colour added 2026-11-18).
-
-**`Kit.Motion.roll*`**
-
-- Values: Drop's (rise 6, scale 0.8, blur 1.5, spring 0.35/0.4, stagger 0.07/0.15).
-- Proposal: shared `motion.roll.*` tokens with Drop (`numericRoll`).
-
-**`Theme.Window` title-row extras**
-
-- Values: `fallbackTitleLeading` 108, `titleRowTrailingPadding` 56, `cascadeStep` 28.
-- Proposal: `app.pane.size.titleRow.*`.
-
-**`Theme.Frame` geometry and colours**
-
-- Geometry: edge widths, inner edge inset, button edge and corner, hit outset, button positions.
-- Colours: `frameInnerEdge`.
-- Proposal: `app.pane.size.frame.*`, `app.pane.color.*` in one assets change.
-- The body, edge, buttons and empty screen read the palette's neutral scale since 2026-12-04, so `app.pane.color.frameBody`, `frameEdge`, `frameButton`, `frameButtonNear` and `screenEmpty` can be retired.
-
-**`Theme.Menu` widths and positions**
-
-- Values: `switcherWidth` 262, `submenuWidth` 150, `switcherSubmenuWidth` 242, `lineSpacing` 1, menu positions (`moreTop`, `switcherTop`, submenu shift and drop).
-- Proposal: `size.menuPanel.*` for the widths; positions stay Pane's.
-
-**`Theme.Menu.statusDot` 8, `glyphArt` 14**
-
-- The switcher's status dot and device glyph (board 20, 2026-11-18).
-- Proposal: `app.pane.size.statusDot` (`contracts/apps/pane/DeviceStatus.yaml`); `glyphArt` stays Pane's.
-
-**`Theme.InfoPopover`**
-
-- Values: `width` 280, `paddingH` 14, `leading` 150, `lineSpacing` 5.4.
-- Proposal: `size.infoPopover.*`.
-- Drop's is `Kit.Settings.infoWidth` 260: settle one.
-
-**`Theme.Tools` card, loupe and swatch sizes, `haloWidth`, shadows**
-
-- Proposal: `app.pane.size.tools.*`.
-
-**`Kit.*` Drop-only values**
-
-- Listed in the workspace's `studio/drop/adoption.md`.
-- Proposal: with Drop's adoption.
+**Retire the old frame colours**
+- `app.pane.color.frameBody`, `frameEdge`, `frameButton`, `frameButtonNear` and `screenEmpty` are no longer read by Pane. Since 2026-12-04 the frame uses the palette's neutral steps.
+- They can't go yet: the kit page still draws the frame with them (`tools/design/tools/kit/components.css`, `.k-frame` and `.k-edge`). The `DeviceFrame` and `FrameButton` contracts name them too.
+- To retire them, point the kit page and both contracts at Pane's neutral steps first, then delete the tokens.

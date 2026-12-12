@@ -7,8 +7,8 @@ private typealias T = ThemeTokens
 /// the canvas's "Nidus kit and Pane pieces" board): Drop's Settings, notification panel, buttons,
 /// switch and select, so the same surfaces look the same in every Nidus app. Every shared value
 /// reads `ThemeTokens` (`scripts/sync-tokens.sh`); change one in `assets/tokens.json`, never here.
-/// The values written out below are Drop's own, with no token yet (`studio/pane/adoption.md`,
-/// group C); they move to tokens when Drop adopts them. Pane's own pieces (the title row, the
+/// The values written out below are Drop's own, with no token yet (the workspace's
+/// `studio/drop/adoption.md`); they move to tokens when Drop adopts them. Pane's own pieces (the title row, the
 /// toolbar, the device frame) stay in `Theme`.
 enum Kit {
     /// The notification panel's content inset, the same on all four sides.
@@ -429,16 +429,16 @@ enum Kit {
         /// and settles on `rollSpring`, overshooting a little. It fades in evenly over
         /// `rollFadeDuration`, and its `rollBlur` clears sooner, over `rollBlurDuration`. The
         /// character it replaces leaves the same way, in reverse. Drop's values, not tokens yet.
-        static let rollRise: CGFloat = 6
-        static let rollScale: CGFloat = 0.8
-        static let rollBlur: CGFloat = 1.5
-        static let rollBlurDuration: Double = 0.15
-        static let rollFadeDuration: Double = 0.22
-        static let rollSpring = Spring(duration: 0.35, bounce: 0.4)
+        static let rollRise = T.Motion.Roll.rise
+        static let rollScale = CGFloat(T.Motion.Roll.scale)
+        static let rollBlur = T.Motion.Roll.blur
+        static let rollBlurDuration = T.Motion.Roll.blurDuration
+        static let rollFadeDuration = T.Motion.Roll.fadeDuration
+        static let rollSpring = Spring(duration: T.Motion.Roll.springDuration, bounce: T.Motion.Roll.springBounce)
         /// Changed characters start left to right `rollStaggerMax` apart, closer when there
         /// are many, so the last one starts within `rollStaggerSpan`.
-        static let rollStaggerMax: Double = 0.07
-        static let rollStaggerSpan: Double = 0.15
+        static let rollStaggerMax = T.Motion.Roll.staggerMax
+        static let rollStaggerSpan = T.Motion.Roll.staggerSpan
         static func rollStagger(slots: Int) -> Double {
             guard slots > 1 else { return 0 }
             return min(rollStaggerMax, rollStaggerSpan / Double(slots - 1))
