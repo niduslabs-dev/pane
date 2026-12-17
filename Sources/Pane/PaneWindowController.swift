@@ -55,6 +55,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         model.onShowSwitcher = { [weak self] in self?.showSwitcher() }
         model.onShowMore = { [weak self] in self?.toggleMoreMenu() }
         model.onShowEmulators = { [weak self] anchor in self?.showEmulatorsMenu(above: anchor) }
+        model.onRestartBlocked = { [weak self] in self?.restartBlocked() }
         model.onCommand = { [weak self] command in self?.perform(command) }
         model.onDeviceGone = { [weak self] in
             guard let self, let sheet = self.openSheet, sheet.sheetParent != nil else { return }
@@ -369,6 +370,15 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
             detail: "Pane didn't start this emulator. Restarting it closes any apps running on it.",
             action: "Restart emulator"
         ) { [weak self] in self?.model.restartEmulator() }
+    }
+
+    /// Restarting an emulator Pane can't reach always asks: it can't tell who started it.
+    private func restartBlocked() {
+        guard model.isBlocked, window.attachedSheet == nil else { return }
+        openSheet = SheetPresenter.confirm(
+            on: window, message: "Restart \(model.title)?", detail: "Restarting it closes any apps running on it.",
+            action: "Restart emulator"
+        ) { [weak self] in self?.model.restartBlockedEmulator() }
     }
 
     func shutDown() {

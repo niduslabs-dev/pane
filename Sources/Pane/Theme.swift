@@ -905,6 +905,10 @@ extension Theme {
         static let stopGracePeriod: Duration = .seconds(10)
         static let stopKillWait: Duration = .seconds(5)
         static let stopPoll: Duration = .milliseconds(200)
+        /// Start on an AVD that already runs: how long its emulator gets to finish closing.
+        static let occupantWait: Duration = .seconds(5)
+        /// Asking adb which emulators run, and each one its AVD's name.
+        static let adbQuery: Duration = .seconds(3)
         /// Stopping a recording waits this long for a busy encoder to take its closing frame.
         static let recordingEncoderWait = FrameRecorder.EncoderWait(limit: .milliseconds(500), poll: .milliseconds(5))
         /// Starting the emulator through Pane Emulator: `open` returns in well under a second

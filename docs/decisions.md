@@ -176,6 +176,12 @@ Flip and fold-out reshapes follow board 27, unverified.
 
 - Only Start and Restart do.
 
+**Start when the emulator already runs, but Pane can't reach it** (board 31, approved 2026-12-18)
+
+- It happens when the registration file was deleted before Pane connected. A second copy of the same emulator quits at once, so Start can't work.
+- Pane finds the running one by the lock file in the AVD's folder, gives it 5 s to finish closing, then says so and offers Restart emulator.
+- Restarting always asks first, since Pane may not have started it.
+
 **Record and screenshots**
 
 - Record saves the frames Pane already receives as H.264 `.mov` (variable frame rate, the emulator's frame times).

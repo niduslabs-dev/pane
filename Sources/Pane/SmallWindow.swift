@@ -43,12 +43,14 @@ struct SmallWindowContent: View {
 
 /// The stopped device: its picture, name and model, then Start. While it is stopping, Start's
 /// room is kept empty so nothing moves when it comes back. A failed start says why under Start,
+/// Restart emulator takes Start's place when the emulator already runs out of reach (board 31),
 /// and with two or more AVDs "Choose another emulator" opens their menu above the link.
 private struct StoppedDevice: View {
     let model: PaneModel
     @State private var linkFrame = CGRect.zero
     @FocusState private var startIsFocused: Bool
     @FocusState private var linkIsFocused: Bool
+    @AccessibilityFocusState private var voiceOverIsOnStart: Bool
 
     var body: some View {
         let stopping = model.status == .shuttingDown
@@ -84,7 +86,10 @@ private struct StoppedDevice: View {
         .padding(.top, Theme.SmallWindow.pictureTop)
         .dropStateContent(model.drop)
         .frame(maxHeight: .infinity, alignment: .top)
-        .onAppear { startIsFocused = !stopping }
+        .onAppear {
+            startIsFocused = !stopping
+            if model.isBlocked { voiceOverIsOnStart = true }
+        }
         .onChange(of: stopping) { startIsFocused = !stopping }
         .onChange(of: model.startFocusRequests) { startIsFocused = !stopping }
         .onKeyPress(phases: .down, action: moveFocus)
@@ -104,16 +109,17 @@ private struct StoppedDevice: View {
     @ViewBuilder private var actions: some View {
         // An open menu has Return: Start gives it up until the menu closes.
         let takesReturn = model.menu == nil && model.status == .noEmulator
-        Button("Start") { model.startSelectedEmulator() }
+        Button(model.isBlocked ? "Restart emulator" : "Start", action: start)
             .buttonStyle(CapsuleButtonStyle(horizontalPadding: Theme.Capsule.startPadding))
             .keyboardShortcut(takesReturn ? .defaultAction : nil)
             .disabled(model.selectedAVD == nil)
             .accessibilityIdentifier("screen-start")
             .modifier(FocusRing(isFocused: startIsFocused, shape: Capsule()))
-            .nidusFocusable($startIsFocused, enabled: model.selectedAVD != nil) { model.startSelectedEmulator() }
+            .nidusFocusable($startIsFocused, enabled: model.selectedAVD != nil, onSpace: start)
+            .accessibilityFocused($voiceOverIsOnStart)
             .padding(.top, Theme.SmallWindow.actionGap)
         if let problem = model.startProblem {
-            Text(problem)
+            Text(problem.sentence)
                 .font(Theme.Typeface.screenMeta)
                 .foregroundStyle(Color(nsColor: Theme.Palette.screenMeta))
                 .lineLimit(nil)
@@ -143,6 +149,10 @@ private struct StoppedDevice: View {
             .nidusFocusable($linkIsFocused, enabled: true, onSpace: showEmulators)
             .padding(.top, Theme.SmallWindow.lineGap)
         }
+    }
+
+    private func start() {
+        if model.isBlocked { model.onRestartBlocked() } else { model.startSelectedEmulator() }
     }
 
     private func showEmulators() {

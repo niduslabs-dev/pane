@@ -219,29 +219,37 @@ public enum EmulatorLauncher {
     /// Stops a process: first `askToQuit` (for an emulator, `adb emu kill`, which saves its
     /// snapshot on the way out), waiting up to `gracePeriod`; then SIGTERM and, if it is still
     /// alive after another `gracePeriod`, SIGKILL. Returns once it is gone or the waits have passed.
+    /// `isAlive` is asked right before each signal, so it can also say the PID is another process now.
     public static func stop(
         pid: Int32, gracePeriod: Duration, killWait: Duration, pollInterval: Duration,
+        isAlive: @Sendable (Int32) -> Bool = EmulatorDiscovery.processIsAlive,
         askToQuit: (@Sendable () async -> Void)? = nil
     ) async -> Bool {
-        guard pid > 0, EmulatorDiscovery.processIsAlive(pid) else { return true }
+        guard pid > 0, isAlive(pid) else { return true }
         if let askToQuit {
             await askToQuit()
-            if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval) { return true }
+            if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval, isAlive: isAlive) {
+                return true
+            }
         }
         kill(pid, SIGTERM)
-        if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval) { return true }
+        if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval, isAlive: isAlive) {
+            return true
+        }
         kill(pid, SIGKILL)
-        return await waitForExit(pid: pid, within: killWait, pollInterval: pollInterval)
+        return await waitForExit(pid: pid, within: killWait, pollInterval: pollInterval, isAlive: isAlive)
     }
 
-    private static func waitForExit(pid: Int32, within limit: Duration, pollInterval: Duration) async -> Bool {
+    private static func waitForExit(
+        pid: Int32, within limit: Duration, pollInterval: Duration, isAlive: @Sendable (Int32) -> Bool
+    ) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: limit)
         while clock.now < deadline {
-            if !EmulatorDiscovery.processIsAlive(pid) { return true }
+            if !isAlive(pid) { return true }
             try? await Task.sleep(for: pollInterval)
         }
-        return !EmulatorDiscovery.processIsAlive(pid)
+        return !isAlive(pid)
     }
 
     /// A process's parent PID, or nil when it can't be read. The `emulator` launcher may run the
