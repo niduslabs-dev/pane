@@ -257,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         /// `check-hover?file=…`, `check-hover-end`, `check-drop?file=…`, `check-paste`,
         /// `check-open-link?text=…` (the card, prefilled), `check-location?lat=…&lon=…` (the
         /// card, prefilled), `check-gif?file=…`, `check-switcher` (opens the title's menu),
+        /// `check-window-click?x=…&y=…&count=…` (a click on whatever the window draws there),
         /// `check-settings`, `check-update?state=…`, `check-drop-hover?on=1|0` (the pointer over the
         /// drop card, which holds a finished card open), `check-restart` and `check-shutdown` (their cards),
         /// `check-export-gif?file=…` (the Export GIF card for that recording), `check-more` (More's
@@ -279,6 +280,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let x = value("x").flatMap(Double.init), let y = value("y").flatMap(Double.init) {
                     model.screenView.onPointer?(.down, CGPoint(x: x, y: y))
                     model.screenView.onPointer?(.up, CGPoint(x: x, y: y))
+                }
+            case "check-window-click":
+                // A click at a point of the window (y down) through the window's own events, so
+                // it lands on whatever is drawn there; count=2 for a double click.
+                if let x = value("x").flatMap(Double.init), let y = value("y").flatMap(Double.init) {
+                    controller.window.checkClick(at: CGPoint(x: x, y: y), count: value("count").flatMap(Int.init) ?? 1)
                 }
             case "check-inspect": model.tools.toggle(.inspect)
             case "check-open-link": controller.showOpenLink(text: value("text") ?? "")
@@ -656,6 +663,20 @@ final class PaneWindow: NSWindow {
         }
         return super.performKeyEquivalent(with: event)
     }
+
+    #if DEBUG
+        func checkClick(at point: CGPoint, count: Int) {
+            for click in 1...count {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = NSEvent.mouseEvent(
+                        with: type, location: CGPoint(x: point.x, y: frame.height - point.y), modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil,
+                        eventNumber: 0, clickCount: click, pressure: 1)
+                    if let event { sendEvent(event) }
+                }
+            }
+        }
+    #endif
 
     /// More is dimmed while a card is open.
     func setMoreEnabled(_ enabled: Bool) { toolbarController.setEnabled(enabled, in: self) }

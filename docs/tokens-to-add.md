@@ -27,6 +27,11 @@ Pane's tokens were settled on 2026-12-13. `Theme.swift` and `Kit/Kit.swift` now 
 - Timings: the Starting… pill 0.8 s, the pause before shrinking 0.25 s.
 - Add them under `app.pane.*` in `assets/tokens.json`, then read them from `ThemeTokens`.
 
+**Card (`Theme.DialogCard`)**
+- Width 320, radius 24, 84 from a full window's bottom.
+- Add them under `app.pane.size.dialogCard.*` in `assets/tokens.json`, then read them from `ThemeTokens`.
+- `app.pane.size.confirmationSheetWidth` (355) is no longer read by Pane. It can go.
+
 **Retire the old frame colours**
 - `app.pane.color.frameBody`, `frameEdge`, `frameButton`, `frameButtonNear` and `screenEmpty` are no longer read by Pane. Since 2026-12-04 the frame uses the palette's neutral steps.
 - They can't go yet: the kit page still draws the frame with them (`tools/design/tools/kit/components.css`, `.k-frame` and `.k-edge`). The `DeviceFrame` and `FrameButton` contracts name them too.

@@ -67,3 +67,18 @@ public enum FocusCycle {
         return stops[(index + (backwards ? -1 : 1) + stops.count) % stops.count]
     }
 }
+
+/// A name that gives way in its middle, so the words around it stay whole.
+public enum ShortenedName {
+    /// The least of a name that still tells it apart.
+    static let shortest = 4
+
+    /// The name, then every shorter form of it, longest first: "dev_an…oid36".
+    public static func candidates(_ name: String) -> [String] {
+        guard name.count > shortest else { return [name] }
+        return [name]
+            + (shortest..<name.count).reversed().map { kept in
+                name.prefix((kept + 1) / 2) + "\u{2026}" + name.suffix(kept / 2)
+            }
+    }
+}

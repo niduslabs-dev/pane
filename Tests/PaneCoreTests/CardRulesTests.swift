@@ -80,4 +80,9 @@ struct CardRulesTests {
         #expect(FocusCycle.next(after: "gone", in: stops) == "field")
         #expect(FocusCycle.next(after: nil, in: [String]()) == nil)
     }
+
+    @Test func longNameGivesWayInItsMiddle() {
+        #expect(ShortenedName.candidates("abcdefg") == ["abcdefg", "abc…efg", "abc…fg", "ab…fg"])
+        #expect(ShortenedName.candidates("abcd") == ["abcd"])
+    }
 }

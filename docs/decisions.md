@@ -150,10 +150,17 @@ Flip and fold-out reshapes follow board 27, unverified.
 
 - Closing the last window quits Pane and leaves emulators running.
 
-**Destructive confirmations**
+**Dialogs are a card inside the window** (2026-12-18)
 
-- Cancel is the primary and the default.
-- The destructive action is the secondary style.
+- Shut down, Restart, Open link, Set location and Export GIF open a card near the window's bottom, over a dim. A system sheet was wider than the small window.
+- Return runs the highlighted action, also Shut Down and Restart. Esc or a click outside cancels.
+- Until 2026-12-18 Cancel was the default there. Jatin chose the quicker key, knowing the risk, so a held or too early Return does nothing.
+- A card closes when its emulator goes away, and acts only on the emulator it names.
+
+**Shut Down and Restart always ask** (2026-12-18)
+
+- Also for an emulator Pane started. Remembering which ones those are across launches was built and dropped: one rule is easier to trust.
+- Stop on a slow start doesn't ask. Nothing is running yet.
 
 ### Emulators, capture and input
 
@@ -180,7 +187,7 @@ Flip and fold-out reshapes follow board 27, unverified.
 
 - It happens when the registration file was deleted before Pane connected. A second copy of the same emulator quits at once, so Start can't work.
 - Pane finds the running one by the lock file in the AVD's folder, gives it 5 s to finish closing, then says so and offers Restart emulator.
-- Restarting always asks first, since Pane may not have started it.
+- Restarting asks first, as it always does.
 
 **Record and screenshots**
 

@@ -12,10 +12,19 @@ struct PaneCardLayer: View {
         ZStack {
             if let card = model.card {
                 Color(nsColor: Theme.Palette.dropScrim)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.dimClicked(card) }
+                    .allowsHitTesting(false)
+                    .overlay {
+                        // Not the title row, where a press drags the window.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { model.dimClicked(card) }
+                            .padding(.top, Theme.Window.titleRowHeight)
+                    }
                     .accessibilityHidden(true)
-                    .transition(.opacity.animation(Theme.DialogCard.fade))
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.animation(Theme.DialogCard.fade),
+                            removal: .opacity.animation(Theme.DialogCard.leave)))
             }
             if let card = model.card {
                 let placement = CardPlacement(
@@ -23,6 +32,9 @@ struct PaneCardLayer: View {
                     top: Theme.Window.titleRowHeight, lift: Theme.DialogCard.lift * model.fullness)
                 CardLayout(placement: placement) {
                     PaneCardView(model: model, card: card, width: placement.width)
+                        // Fades as one picture, not part by part.
+                        .compositingGroup()
+                        .modifier(Rise(isOn: !reduceMotion))
                 }
                 .transition(transition)
                 .id(ObjectIdentifier(card))
@@ -32,11 +44,24 @@ struct PaneCardLayer: View {
         .allowsHitTesting(model.card != nil)
     }
 
+    private var reduceMotion: Bool { MotionOptions.reduceMotion(systemReduceMotion) }
+
     private var transition: AnyTransition {
-        if MotionOptions.reduceMotion(systemReduceMotion) { return .opacity.animation(Theme.DialogCard.fade) }
-        return .asymmetric(
-            insertion: .offset(y: Theme.DialogCard.rise).combined(with: .opacity).animation(Theme.DialogCard.enter),
-            removal: .opacity.animation(Theme.DialogCard.leave))
+        .asymmetric(
+            insertion: .opacity.animation(reduceMotion ? Theme.DialogCard.fade : Theme.DialogCard.enter),
+            removal: .opacity.animation(reduceMotion ? Theme.DialogCard.fade : Theme.DialogCard.leave))
+    }
+}
+
+/// The short rise as a card comes in. A transition fades it but leaves its place alone.
+private struct Rise: ViewModifier {
+    let isOn: Bool
+    @State private var hasRisen = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: isOn && !hasRisen ? Theme.DialogCard.rise : 0)
+            .onAppear { withAnimation(Theme.DialogCard.enter) { hasRisen = true } }
     }
 }
 
@@ -70,11 +95,11 @@ private struct PaneCardView: View {
         let shape = RoundedRectangle(cornerRadius: Theme.DialogCard.radius, style: .continuous)
         let strong = reduceTransparency || contrast == .increased
         VStack(spacing: 0) {
-            Text(card.title)
+            title
                 .font(Theme.Typeface.dialogTitle)
                 .foregroundStyle(Color(nsColor: Theme.Palette.text))
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(card.title)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("card-title")
@@ -113,6 +138,19 @@ private struct PaneCardView: View {
         .accessibilityAction(.escape) { model.cancelCard() }
         .accessibilityIdentifier("card")
         .onAppear { card.takeFocus() }
+    }
+
+    /// Only the emulator's name gives way when the title is too long, in its middle.
+    @ViewBuilder private var title: some View {
+        if let name = card.subject.avdName, let range = card.title.range(of: name) {
+            ViewThatFits(in: .horizontal) {
+                ForEach(ShortenedName.candidates(name), id: \.self) { name in
+                    Text(card.title.replacingCharacters(in: range, with: name))
+                }
+            }
+        } else {
+            Text(card.title)
+        }
     }
 
     @ViewBuilder private var content: some View {
