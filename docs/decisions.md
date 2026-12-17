@@ -159,8 +159,13 @@ Flip and fold-out reshapes follow board 27, unverified.
 
 **No emulator running**
 
-- The frame stays and the screen offers Start plus "Choose another emulator".
-- The window keeps its shape when the emulator boots.
+- The window is small (296 × 620), as in Device Hub: a picture of the device, its name, Start, and "Choose another emulator" with two or more. Board 30, approved 2026-12-17.
+- One small size for every device, not resizable.
+- It grows once Android is live, not at the boot logo as Device Hub does. Pane starts emulators without the boot animation, so earlier frames would be black.
+- It shrinks as soon as Shut Down is pressed, before the emulator has gone.
+- Starting, booting, reconnecting and restarting never change its size.
+- It grows and shrinks around its centre, which is the one spot remembered per emulator. Near a screen edge it shifts to fit and comes back.
+- Stop appears 30 s after Start and covers booting too.
 
 **Pane starts emulators**
 

@@ -61,10 +61,6 @@ enum Theme {
         /// The device and toolbar, and the small window's content, fade in and out over this.
         static let fadeDuration = T.Motion.Duration.fade
         static var fade: Animation { .easeOut(duration: fadeDuration) }
-        /// The Stopping… pill moves from the screen's bottom to the window's with the morph.
-        static var pillMove: Animation {
-            .spring(response: Reshape.springResponse, dampingFraction: Reshape.springDamping)
-        }
     }
 
     /// The window's spinner (`Spinner`), drawn to board 30.
@@ -457,7 +453,7 @@ enum Theme {
         static let frameButtonEdge = T.App.Pane.Colour.frameButtonEdge.nsColor
         /// Behind the live picture before its first frame.
         static let screenOff = T.App.Pane.Colour.screenOff.nsColor
-        /// The screen with nothing on it (no emulator, starting, booting): neutral step 2.
+        /// The device's screen with nothing on it (a restart, a lost connection): neutral step 2.
         static let screenEmpty = T.Scale.Neutral.step2.nsColor
         /// The small window's device picture (board 30): accent step 9 at the top to step 8 at the
         /// bottom in light, the other way round in dark.

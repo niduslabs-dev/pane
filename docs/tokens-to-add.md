@@ -21,6 +21,12 @@ Pane's tokens were settled on 2026-12-13. `Theme.swift` and `Kit/Kit.swift` now 
 
 ## Open for Pane
 
+**Small window (board 30)**
+- `Theme.SmallWindow`: the window 296 × 620, the picture's box 184 × 200 and its fit 184 × 192 (Device Hub's measurements), 175 above the picture, the picture's button depth 1.5 and corner 1.
+- `Theme.Spinner`: spoke 1.8 × 4.6, 5.2 from the centre, faintest 0.25, one step each 0.1 s.
+- Timings: the Starting… pill 0.8 s, the pause before shrinking 0.25 s.
+- Add them under `app.pane.*` in `assets/tokens.json`, then read them from `ThemeTokens`.
+
 **Retire the old frame colours**
 - `app.pane.color.frameBody`, `frameEdge`, `frameButton`, `frameButtonNear` and `screenEmpty` are no longer read by Pane. Since 2026-12-04 the frame uses the palette's neutral steps.
 - They can't go yet: the kit page still draws the frame with them (`tools/design/tools/kit/components.css`, `.k-frame` and `.k-edge`). The `DeviceFrame` and `FrameButton` contracts name them too.

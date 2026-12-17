@@ -5,11 +5,11 @@ import SwiftUI
 /// The drop's layer over the device screen: the dim and the moss outline while a drop is taken
 /// or runs, and the one card (the drag card while files hover, the result card after). The card
 /// stays inside the screen, so it never covers the toolbar, the title or the frame buttons; a
-/// refused drag's card sits at the top, clear of the no-emulator screen's Start.
+/// refused drag's card sits at the top, clear of the small window's Start.
 struct DropLayer: View {
     let drop: DropModel
     let screenRadius: CGFloat
-    /// The screen's coordinate space, where the card and the no-emulator text are measured.
+    /// The screen's coordinate space, where the card and the small window's content are measured.
     static let space = "drop-screen"
 
     var body: some View {
@@ -132,7 +132,7 @@ extension DragCardView {
 }
 
 extension View {
-    /// Reports where the no-emulator screen's text starts, so a refused drag's card can tell
+    /// Reports where the small window's text starts, so a refused drag's card can tell
     /// whether it would reach it (`DropModel.stateStepsAside`).
     func dropStateContent(_ drop: DropModel) -> some View {
         let stepsAside = drop.stateStepsAside

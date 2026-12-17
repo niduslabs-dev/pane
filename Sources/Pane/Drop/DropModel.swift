@@ -18,14 +18,14 @@ final class DropModel {
         var emulatorName: String?
         var adb: Adb?
         /// Show the refused card ("Start an emulator first") rather than nothing: only on the
-        /// no-emulator screen.
+        /// small window.
         var showsRefusal: Bool
     }
 
     struct Drag: Equatable {
         var items: [DraggedItem]
         var card: DragCard
-        /// The emulator the card names; nil on the no-emulator screen.
+        /// The emulator the card names; nil in the small window.
         var emulator: String?
         var isReading = false
         /// Reading has taken longer than `Theme.Drop.spinnerDelay`.
@@ -64,7 +64,7 @@ final class DropModel {
     @ObservationIgnored private var cacheSerial: String?
     @ObservationIgnored private lazy var aapt2 = AndroidSDK.aapt2Executable()
 
-    /// Where the no-emulator screen's text starts and where a refused card ends, in the screen's
+    /// Where the small window's text starts and where a refused card ends, in the screen's
     /// coordinates, measured by the views. When the card would reach the text (a short window),
     /// the text steps aside for the drag, so the card never covers Start.
     var stateContentTop: CGFloat?
@@ -104,7 +104,7 @@ final class DropModel {
             return item
         }
         guard let card = DragCard(items: items, emulator: context.emulatorName) else { return false }
-        // With no live emulator the refusal shows only on the no-emulator screen; a folder
+        // With no live emulator the refusal shows only in the small window; a folder
         // dragged over a live one always says why it's refused.
         if context.emulatorName == nil && !context.showsRefusal { return false }
         // A finished card gives way to the new drag.

@@ -26,7 +26,7 @@ enum DeviceCommand: Equatable {
     /// Opens the emulator switcher under the title, as a click on the device name does: the
     /// keyboard's way in, since Tab in the window belongs to the device.
     case showSwitcher
-    /// The no-emulator screen's emulators menu: show this AVD with Start ready (or attach).
+    /// The small window's emulators menu: show this AVD with Start ready (or attach).
     case chooseAVD(String)
     /// Opens the Settings window.
     case settings
@@ -258,10 +258,10 @@ enum DeviceMenu {
     static let openInNewWindow = "Open in new window"
     /// Device › Switch Emulator… (⌘E).
     static let switchEmulatorTitle = "Switch Emulator\u{2026}"
-    /// The no-emulator screen's own words.
+    /// The small window's own words.
     static let noEmulatorsSetUp = "No emulators set up."
 
-    /// The no-emulator screen's emulators menu (board 6): the same glyph and status dot as the
+    /// The small window's emulators menu (board 6): the same glyph and status dot as the
     /// switcher, in place of the Running tag.
     static func emulatorsPanelItems(entries: [SwitcherEntry]) -> [PaneMenuItem] {
         entries.map { entry in

@@ -9,11 +9,9 @@ import SwiftUI
 /// The chrome (`TitleBar`, `DeviceToolbar`) lives in `Chrome.swift` and only reads the model.
 struct PaneContentView: View {
     let model: PaneModel
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     var body: some View {
         let layout = model.shownLayout
-        let reduceMotion = MotionOptions.reduceMotion(systemReduceMotion)
         ZStack(alignment: .topLeading) {
             full(layout)
                 .animation(Theme.SmallWindow.fade) { $0.opacity(model.isSmall ? 0 : 1) }
@@ -24,10 +22,10 @@ struct PaneContentView: View {
                     .transition(.opacity.animation(Theme.SmallWindow.fade))
             }
             if let pill = model.statusPill {
-                // Over the device's screen, then at the small window's bottom edge.
-                let lift = model.isSmall ? 0 : layout.windowContentSize.height - layout.screenRect.maxY
+                // Over the device's screen, moving to the window's bottom edge as it shrinks.
+                let lift = layout.windowContentSize.height - layout.screenRect.maxY
                 StatusPill(text: pill)
-                    .animation(reduceMotion ? nil : Theme.SmallWindow.pillMove) { $0.offset(y: -lift) }
+                    .offset(y: -lift * model.fullness)
                     .transition(.opacity.animation(Theme.SmallWindow.fade))
             } else if model.isSmall {
                 NoticePill(model: model)

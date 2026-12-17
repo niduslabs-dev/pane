@@ -50,7 +50,7 @@ struct ProgressScreen: View {
 }
 
 /// The small spinner in a colour of its own (board 30): macOS's takes no tint and is too faint to
-/// see on the light window (about 1.5:1). Eight spokes, the brightest stepping round.
+/// see on the light window (about 2:1). Eight spokes, the brightest stepping round.
 struct Spinner: View {
     let colour: NSColor
 

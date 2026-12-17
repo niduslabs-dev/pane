@@ -65,6 +65,8 @@ final class PaneModel {
     /// The window shows the small window's content. Set by the window as a size change begins,
     /// a moment after the rule decides it when Shut Down shows its pill first.
     private(set) var isSmall = true
+    /// How far the window is from small (0) to the device's size (1), for what moves with it.
+    private(set) var fullness: CGFloat = 0
     /// The size rule changed its mind: the window takes the new size, starting from the layout
     /// it drew before (set by the window).
     @ObservationIgnored var onWindowSizeChange: ((DeviceFrameLayout) -> Void)?
@@ -305,6 +307,7 @@ final class PaneModel {
         // The window opens at the size that fits what it found; it isn't on screen yet.
         sizeRule = WindowSizeRule(isRunning: emulator != nil)
         isSmall = sizeRule.size == .small
+        fullness = isSmall ? 0 : 1
         layoutBeforeSettling = nil
         resizeAfterSettling = false
         settleDepth -= 1
@@ -463,7 +466,7 @@ final class PaneModel {
         }
         guard emulator == nil, status != .shuttingDown else { return }
         #if DEBUG
-            // `-PaneNoAutoAttach YES` keeps the no-emulator screen up while one runs, so checks
+            // `-PaneNoAutoAttach YES` keeps the small window up while one runs, so checks
             // can show the menu's Running tag and attach from it.
             if status == .noEmulator, UserDefaults.standard.bool(forKey: "PaneNoAutoAttach") { return }
         #endif
@@ -1277,7 +1280,14 @@ final class PaneModel {
     }
 
     /// One step of the window's morph (nil once it has settled).
-    func morphStep(_ layout: DeviceFrameLayout?) { morphLayout = layout }
+    func morphStep(_ layout: DeviceFrameLayout?, fullness: CGFloat? = nil) {
+        morphLayout = layout
+        if layout == nil {
+            self.fullness = isSmall ? 0 : 1
+        } else if let fullness {
+            self.fullness = fullness
+        }
+    }
 
     /// The window has its new shape. The veil clears once the new frame is in too.
     func reshapeSettled() {

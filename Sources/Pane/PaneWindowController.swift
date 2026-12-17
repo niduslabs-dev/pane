@@ -60,7 +60,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         if let trailing = window.trafficLightsTrailingEdge {
             model.titleLeadingInset = trailing + Theme.Window.titleGap
         }
-        window.center()
+        adjusting { window.center() }
         spot = WindowSpot(frame: window.frame)
     }
 
@@ -76,10 +76,13 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         spot = WindowSpot(frame: window.frame)
         followShownAVD()
         followTitle()
-        if activate {
-            window.makeKeyAndOrderFront(nil)
-        } else {
-            window.orderFront(nil)
+        // Showing a window can nudge it onto the screen, which isn't the user moving it.
+        adjusting {
+            if activate {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                window.orderFront(nil)
+            }
         }
         TitlebarToolbar.identifyMore(in: window)
     }
@@ -158,6 +161,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
 
     private func moveSpot(to new: WindowSpot) {
         spot = new
+        log.info("Moved by the user to \(new.centre.x), \(new.centre.y)")
         if let placedAVD { model.settings.setWindowSpot(new, for: placedAVD) }
     }
 
@@ -195,6 +199,8 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         if small { window.setResizable(false) }
         let to = small ? model.smallLayout : model.layout
         let target = frame(forContentSize: to.windowContentSize)
+        log.info(
+            "\(small ? "Shrinking" : "Growing", privacy: .public) around \(self.spot.centre.x), \(self.spot.centre.y)")
         if window.isVisible, !reducesMotion {
             run(from: before, to: to, targetFrame: target, anchor: .centre)
         } else {
@@ -212,9 +218,14 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
     /// Runs a morph and settles the window at its end.
     private func run(from: DeviceFrameLayout, to: DeviceFrameLayout, targetFrame: NSRect, anchor: WindowMorph.Anchor) {
         model.morphStep(from)
+        let startFullness = model.fullness
+        let targetFullness: CGFloat = model.isSmall ? 0 : 1
         let next = WindowMorph(
             window: window, from: from, to: to, targetFrame: targetFrame, anchor: anchor,
-            onStep: { [weak self] layout in self?.model.morphStep(layout) },
+            onStep: { [weak self] layout, progress in
+                self?.model.morphStep(
+                    layout, fullness: startFullness + (targetFullness - startFullness) * progress)
+            },
             onSettled: { [weak self] in
                 self?.model.morphStep(nil)
                 self?.settled()

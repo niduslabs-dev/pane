@@ -277,6 +277,28 @@ import Testing
         #expect(controller.model.menu == nil)
     }
 
+    /// The small window has no device name in its title bar, so a click there only drags it, and
+    /// Esc gives the keys back to Start instead of the name.
+    @Test func theSmallWindowHasNoSwitcherTrigger() throws {
+        let controller = controller(entries: entries(["dev_android36"], running: [], current: "dev_android36"))
+        let model = controller.model
+        model.switcherFrame = CGRect(x: 100, y: 4, width: 120, height: 40)
+        #expect(model.isSmall && model.switcherHitFrame == .zero)
+        model.showSmallWindow(false)
+        #expect(model.switcherHitFrame == model.switcherFrame)
+        model.showSmallWindow(true)
+        controller.showSwitcher()
+        let requests = model.startFocusRequests
+        let escape = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false,
+                keyCode: UInt16(kVK_Escape)))
+        #expect(model.handleKey(escape, isDown: true))
+        #expect(model.menu == nil && !model.isTitleFocused)
+        #expect(model.startFocusRequests == requests + 1)
+    }
+
     @Test func switchEmulatorStaysEnabledWithNoEmulators() throws {
         let controller = controller(entries: [])
         let item = try #require(switchEmulatorItem(target: controller))

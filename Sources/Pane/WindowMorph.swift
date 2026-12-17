@@ -28,7 +28,8 @@ final class WindowMorph: NSObject {
     private let startFrame: NSRect
     private let targetFrame: NSRect
     let anchor: Anchor
-    private let onStep: (DeviceFrameLayout) -> Void
+    /// Told each step's layout and how far it is, from 0 to 1.
+    private let onStep: (DeviceFrameLayout, CGFloat) -> Void
     private let onSettled: () -> Void
     private let spring = Spring(response: Theme.Reshape.springResponse, dampingRatio: Theme.Reshape.springDamping)
     private var link: CADisplayLink?
@@ -45,7 +46,7 @@ final class WindowMorph: NSObject {
 
     init(
         window: PaneWindow, from: DeviceFrameLayout, to: DeviceFrameLayout, targetFrame: NSRect, anchor: Anchor,
-        onStep: @escaping (DeviceFrameLayout) -> Void, onSettled: @escaping () -> Void
+        onStep: @escaping (DeviceFrameLayout, CGFloat) -> Void, onSettled: @escaping () -> Void
     ) {
         self.window = window
         self.from = from
@@ -91,7 +92,7 @@ final class WindowMorph: NSObject {
         let progress = CGFloat(spring.value(target: 1.0, time: elapsed))
         let layout = DeviceFrameLayout.interpolated(from: from, to: to, progress: progress)
         current = layout
-        onStep(layout)
+        onStep(layout, min(max(progress, 0), 1))
         window?.setFrame(frame(at: min(max(progress, 0), 1), layout: layout), display: true)
     }
 
@@ -101,7 +102,7 @@ final class WindowMorph: NSObject {
             "Morph settled: \(self.steps) steps over \((CACurrentMediaTime() - self.startTime) * 1000, format: .fixed(precision: 1)) ms, longest refresh gap \(self.longestStep * 1000, format: .fixed(precision: 2)) ms, \(self.lateSteps) late"
         )
         current = to
-        onStep(to)
+        onStep(to, 1)
         window?.setFrame(targetFrame, display: true)
         onSettled()
     }

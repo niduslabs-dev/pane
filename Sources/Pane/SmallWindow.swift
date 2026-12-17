@@ -58,7 +58,9 @@ private struct StoppedDevice: View {
                     buttonDepth: Theme.SmallWindow.buttonDepth)
             )
             .frame(width: Theme.SmallWindow.pictureBox.width, height: Theme.SmallWindow.pictureBox.height)
-            .accessibilityHidden(true)
+            // Skipped by VoiceOver. Hiding it isn't enough: `dropStateContent` sets hidden too, and
+            // the outer one wins.
+            .accessibilityRepresentation { EmptyView() }
             Text(model.title)
                 .font(Theme.Typeface.screenTitle)
                 .foregroundStyle(Color(nsColor: Theme.Palette.screenTitle))
@@ -86,6 +88,18 @@ private struct StoppedDevice: View {
         .onAppear { startIsFocused = !stopping }
         .onChange(of: stopping) { startIsFocused = !stopping }
         .onChange(of: model.startFocusRequests) { startIsFocused = !stopping }
+        .onKeyPress(phases: .down, action: moveFocus)
+    }
+
+    /// Tab and Shift-Tab move between Start and the link. The window's own key loop stays on
+    /// Start, so they are moved by hand.
+    private func moveFocus(_ press: KeyPress) -> KeyPress.Result {
+        let backTab: Character = "\u{19}"
+        guard press.key == .tab || press.characters.first == backTab, model.avds.count >= 2,
+            model.status == .noEmulator
+        else { return .ignored }
+        if startIsFocused { linkIsFocused = true } else { startIsFocused = true }
+        return .handled
     }
 
     @ViewBuilder private var actions: some View {
