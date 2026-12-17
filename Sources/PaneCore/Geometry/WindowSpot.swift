@@ -27,4 +27,18 @@ public struct WindowSpot: Sendable, Equatable {
         }
         return CGRect(origin: origin, size: size)
     }
+
+    /// The frame on a Mac with these `screens` (their visible frames). `staysExact`: a window the
+    /// user may have left partly off the screen comes back exactly there, and is only pulled in
+    /// when no screen shows it. Otherwise it is shifted to fit the screen it is on.
+    public func frame(size: CGSize, screens: [CGRect], staysExact: Bool) -> CGRect {
+        let exact = frame(size: size, in: nil)
+        func shown(on screen: CGRect) -> CGFloat {
+            let part = screen.intersection(exact)
+            return part.isNull ? 0 : part.width * part.height
+        }
+        let best = screens.max { shown(on: $0) < shown(on: $1) }
+        if staysExact, let best, shown(on: best) > 0 { return exact }
+        return frame(size: size, in: best)
+    }
 }

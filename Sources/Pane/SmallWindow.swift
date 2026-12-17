@@ -20,12 +20,13 @@ struct SmallWindowContent: View {
                     .transition(fade)
             }
             // A file dragged over the stopped window is refused with a card under the title bar.
-            DropLayer(drop: model.drop, screenRadius: 0)
-                .padding(.top, Theme.Window.titleRowHeight)
+            if model.isSmall {
+                DropLayer(drop: model.drop, screenRadius: 0)
+                    .padding(.top, Theme.Window.titleRowHeight)
+            }
         }
         .frame(width: Theme.SmallWindow.size.width, height: Theme.SmallWindow.size.height)
         .coordinateSpace(.named(DropLayer.space))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var fade: AnyTransition { .opacity.animation(Theme.SmallWindow.fade) }
@@ -58,9 +59,7 @@ private struct StoppedDevice: View {
                     buttonDepth: Theme.SmallWindow.buttonDepth)
             )
             .frame(width: Theme.SmallWindow.pictureBox.width, height: Theme.SmallWindow.pictureBox.height)
-            // Skipped by VoiceOver. Hiding it isn't enough: `dropStateContent` sets hidden too, and
-            // the outer one wins.
-            .accessibilityRepresentation { EmptyView() }
+            .accessibilityHidden(true)
             Text(model.title)
                 .font(Theme.Typeface.screenTitle)
                 .foregroundStyle(Color(nsColor: Theme.Palette.screenTitle))

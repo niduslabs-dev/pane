@@ -36,7 +36,8 @@ struct ProgressScreen: View {
     /// A start that isn't live 30 s after the press says so, and Stop appears.
     private var statusText: String {
         switch model.status {
-        case .starting, .booting:
+        // Live: the line as it was, while it fades out of the growing window.
+        case .starting, .booting, .live:
             if model.isSlowStart {
                 "Still starting. This can take a minute."
             } else if model.status == .starting {

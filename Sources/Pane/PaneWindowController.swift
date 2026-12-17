@@ -41,11 +41,14 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         model.hostWindow = window
         model.onWindowContentSizeChange = { [weak self] size, byUser in
             guard let self else { return }
-            let unclamped = self.window.frameKeepingTop(
-                forContentSize: size, from: self.window.frame, staysOnDisplay: false)
-            self.adjusting { self.window.setContentSizeKeepingTop(size) }
-            // A size the user chose belongs where it opens; one Pane re-applies doesn't move it.
-            if byUser { self.moveSpot(to: WindowSpot(frame: unclamped)) }
+            self.adjusting {
+                // A size the user chose opens around the window's spot, which stays put.
+                if byUser {
+                    self.window.setFrame(self.frame(forContentSize: size), display: true)
+                } else {
+                    self.window.setContentSizeKeepingTop(size)
+                }
+            }
         }
         model.onWindowSizeChange = { [weak self] before in self?.sizeChanged(from: before) }
         model.onReshape = { [weak self] from, to, animated in self?.reshape(from: from, to: to, animated: animated) }
@@ -146,16 +149,16 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         return true
     }
 
-    /// The window's frame for a content size around its spot, on the display the spot is on.
+    /// The window's frame for a content size around its spot, on the display that shows most of
+    /// it. The small window goes exactly where the user left it, also partly off the screen.
     private func frame(forContentSize size: CGSize) -> NSRect {
         let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: size)).size
-        let screen = NSScreen.screens.first { $0.frame.contains(spot.centre) } ?? window.screen ?? NSScreen.main
-        return spot.frame(size: size, in: screen?.visibleFrame)
+        return spot.frame(size: size, screens: NSScreen.screens.map(\.visibleFrame), staysExact: model.isSmall)
     }
 
     /// The user put the window somewhere: that is its emulator's place from now on.
     private func rememberPosition() {
-        guard !isAdjustingFrame, morph == nil else { return }
+        guard !isAdjustingFrame, !window.isZooming, morph == nil else { return }
         moveSpot(to: WindowSpot(frame: window.frame))
     }
 
@@ -528,9 +531,6 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         let available = window.screen?.visibleFrame ?? newFrame
         let height = model.screenHeight(fitting: available.size, available: available.size)
         let content = model.windowContentSize(screenHeight: height)
-        let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: content)).size
-        return NSRect(
-            x: min(max(window.frame.midX - size.width / 2, available.minX), available.maxX - size.width),
-            y: max(window.frame.maxY - size.height, available.minY), width: size.width, height: size.height)
+        return frame(forContentSize: content)
     }
 }

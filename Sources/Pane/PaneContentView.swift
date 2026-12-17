@@ -17,9 +17,15 @@ struct PaneContentView: View {
                 .animation(Theme.SmallWindow.fade) { $0.opacity(model.isSmall ? 0 : 1) }
                 .allowsHitTesting(!model.isSmall)
                 .accessibilityHidden(model.isSmall)
-            if model.isSmall {
+            if model.keepsSmallContent {
+                // Still laid out while it fades out, so it stays in the middle of the growing
+                // window. A leaving view would stay where the small window had it.
                 SmallWindowContent(model: model)
-                    .transition(.opacity.animation(Theme.SmallWindow.fade))
+                    .frame(width: layout.windowContentSize.width, height: layout.windowContentSize.height)
+                    .animation(Theme.SmallWindow.fade) { $0.opacity(model.isSmall ? 1 : 0) }
+                    .allowsHitTesting(model.isSmall)
+                    .transition(
+                        .asymmetric(insertion: .opacity.animation(Theme.SmallWindow.fade), removal: .identity))
             }
             if let pill = model.statusPill {
                 // Over the device's screen, moving to the window's bottom edge as it shrinks.

@@ -563,6 +563,15 @@ final class PaneWindow: NSWindow {
         return abs(content.width - size.width) < 1 && abs(content.height - size.height) < 1
     }
 
+    /// The green button is resizing the window, which isn't the user placing it.
+    private(set) var isZooming = false
+
+    override func zoom(_ sender: Any?) {
+        isZooming = true
+        super.zoom(sender)
+        isZooming = false
+    }
+
     /// The small window has one size: no resize edges, and the green button is dimmed.
     func setResizable(_ resizable: Bool) {
         guard styleMask.contains(.resizable) != resizable else { return }

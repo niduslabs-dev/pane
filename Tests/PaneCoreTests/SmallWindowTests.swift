@@ -91,10 +91,75 @@ import Testing
         #expect(frame.maxY == screen.maxY)
     }
 
+    @Test func aSmallWindowLeftPartlyOffTheScreenComesBackExactly() {
+        let spot = WindowSpot(frame: CGRect(x: -120, y: 100, width: 296, height: 620))
+        #expect(spot.frame(size: small, screens: [screen], staysExact: true).minX == -120)
+        // The full window is shifted to fit, and the spot still gives the small one back.
+        #expect(spot.frame(size: full, screens: [screen], staysExact: false).minX == 0)
+    }
+
+    @Test func aWindowNoScreenShowsIsPulledIn() {
+        let spot = WindowSpot(centre: CGPoint(x: 4000, y: 480))
+        let frame = spot.frame(size: small, screens: [screen], staysExact: true)
+        #expect(frame.maxX == screen.maxX && screen.contains(frame))
+        #expect(spot.frame(size: small, screens: [], staysExact: true).midX == 4000)
+    }
+
+    @Test func theScreenShowingMostOfTheWindowIsUsed() {
+        let second = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+        let spot = WindowSpot(centre: CGPoint(x: 1600, y: 500))
+        #expect(spot.frame(size: full, screens: [screen, second], staysExact: false).minX == second.minX)
+    }
+
+    /// Sizes chosen one after another at an edge don't add up: each opens around the same spot.
+    @Test func chosenSizesAtAnEdgeKeepTheSpot() {
+        let spot = WindowSpot(frame: CGRect(x: 1216, y: 32, width: 296, height: 620))
+        for size in [full, CGSize(width: 380, height: 800), full] {
+            #expect(spot.frame(size: size, screens: [screen], staysExact: false).maxX == screen.maxX)
+        }
+        #expect(spot.frame(size: small, screens: [screen], staysExact: true).minX == 1216)
+    }
+
     @Test func anOldTopLeftBecomesTheCentreOfThatWindow() {
         let old = CGRect(x: 40, y: -49, width: 447, height: 949)
         let spot = WindowSpot(topLeft: CGPoint(x: 40, y: 900), size: full)
         #expect(spot == WindowSpot(frame: old))
+    }
+}
+
+/// What a window shows for an AVD it is asked for.
+@Suite struct EmulatorRouteTests {
+    @Test func aShutdownWinsOverAnEmulatorStillRegistered() {
+        #expect(EmulatorRoute(isShuttingDown: true, isRunning: true, isLaunched: true) == .stopping)
+        #expect(EmulatorRoute(isShuttingDown: true, isRunning: false, isLaunched: false) == .stopping)
+    }
+
+    @Test func runningLaunchedOrNothing() {
+        #expect(EmulatorRoute(isShuttingDown: false, isRunning: true, isLaunched: true) == .connect)
+        #expect(EmulatorRoute(isShuttingDown: false, isRunning: false, isLaunched: true) == .waitForLaunch)
+        #expect(EmulatorRoute(isShuttingDown: false, isRunning: false, isLaunched: false) == .stopped)
+    }
+}
+
+/// A slow start counts from the press, whatever the window showed in between.
+@Suite struct StartPressesTests {
+    @Test func countsFromThePress() {
+        var presses = StartPresses()
+        let press = ContinuousClock.now
+        presses.pressed("a", at: press)
+        #expect(presses.untilSlow("a", after: .seconds(30), at: press + .seconds(10)) == .seconds(20))
+        #expect(presses.untilSlow("a", after: .seconds(30), at: press + .seconds(90)) == .zero)
+        #expect(presses.untilSlow("b", after: .seconds(30), at: press) == nil)
+    }
+
+    @Test func aNewPressStartsOverAndAnEndedOneStops() {
+        var presses = StartPresses()
+        let press = ContinuousClock.now
+        presses.pressed("a", at: press)
+        presses.pressed("a", at: press + .seconds(40))
+        #expect(presses.untilSlow("a", after: .seconds(30), at: press + .seconds(50)) == .seconds(20))
+        presses.ended("a")
+        #expect(presses.untilSlow("a", after: .seconds(30), at: press + .seconds(50)) == nil)
     }
 }
 

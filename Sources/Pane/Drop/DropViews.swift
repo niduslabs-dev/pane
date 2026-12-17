@@ -142,8 +142,8 @@ extension View {
             } action: {
                 drop.stateContentTop = $0
             }
+            // No `accessibilityHidden` here: even false, it would show what the content itself hides.
             .opacity(stepsAside ? 0 : 1)
-            .accessibilityHidden(stepsAside)
             .animation(.easeOut(duration: Theme.Drop.fadeDuration), value: stepsAside)
     }
 }

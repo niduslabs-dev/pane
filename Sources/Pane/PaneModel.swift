@@ -32,6 +32,9 @@ final class PaneModel {
     }
     /// The AVD being shut down, for the title while `status` is `.shuttingDown`.
     private(set) var shuttingDownAVDName: String?
+    /// The AVD being shut down was asked for again from outside: once it has gone, the window
+    /// waits for it to start instead of showing Start.
+    @ObservationIgnored private var attachesAfterStopping = false
     private(set) var emulator: RunningEmulator?
     private(set) var profile = DeviceProfile()
     private(set) var layout = DeviceFrameLayout(spec: Theme.Frame.spec, deviceSize: Theme.Frame.fallbackDeviceSize)
@@ -65,6 +68,9 @@ final class PaneModel {
     /// The window shows the small window's content. Set by the window as a size change begins,
     /// a moment after the rule decides it when Shut Down shows its pill first.
     private(set) var isSmall = true
+    /// The small window's content is drawn: while the window is small and until it has faded out.
+    private(set) var keepsSmallContent = true
+    @ObservationIgnored private var smallContentTask: Task<Void, Never>?
     /// How far the window is from small (0) to the device's size (1), for what moves with it.
     private(set) var fullness: CGFloat = 0
     /// The size rule changed its mind: the window takes the new size, starting from the layout
@@ -213,6 +219,10 @@ final class PaneModel {
     /// The emulators Pane started (any window), by the PID each registered with. Pane only
     /// ever stops these without asking.
     private static var ownedEmulatorPIDs: Set<Int32> = []
+    /// The latest emulator Pane launched for each AVD (any window), so one that registers after
+    /// its window moved on is still known as Pane's.
+    private static var launches: [String: LaunchedEmulator] = [:]
+    private static var startPresses = StartPresses()
     /// Shutdowns still saving or exiting, by AVD name. A Start for the same AVD waits for its.
     private static var pendingShutdowns: [String: Task<Void, Never>] = [:]
     /// Failed tries since the connection last worked; drives the backoff.
@@ -221,7 +231,7 @@ final class PaneModel {
     @ObservationIgnored private var hasFrame = false
     @ObservationIgnored private var isBooted = false
     /// The window resizes itself to this when the layout changes for any reason but a drag.
-    /// `byUser`: a size chosen in the Window menu, which moves the window's remembered centre.
+    /// `byUser`: a size chosen in the Window menu, which opens around the window's remembered centre.
     @ObservationIgnored var onWindowContentSizeChange: ((_ size: CGSize, _ byUser: Bool) -> Void)?
     /// What the running screen stream was asked for, so a resize only restarts it on change.
     @ObservationIgnored private var streamRequest: StreamRequest?
@@ -307,6 +317,7 @@ final class PaneModel {
         // The window opens at the size that fits what it found; it isn't on screen yet.
         sizeRule = WindowSizeRule(isRunning: emulator != nil)
         isSmall = sizeRule.size == .small
+        keepsSmallContent = isSmall
         fullness = isSmall ? 0 : 1
         layoutBeforeSettling = nil
         resizeAfterSettling = false
@@ -354,11 +365,8 @@ final class PaneModel {
 
     private func statusChanged() {
         if status != .starting { endStartingPill() }
-        if activity != .comingUp {
-            slowStartTask?.cancel()
-            slowStartTask = nil
-            isSlowStart = false
-        }
+        if activity != .comingUp { endSlowStartTimer() }
+        if status == .live, let emulator { Self.startPresses.ended(emulator.avdName) }
         startNoticeTimer()
         if settleDepth == 0 { settleWindow() }
     }
@@ -368,10 +376,18 @@ final class PaneModel {
     func showSmallWindow(_ small: Bool) {
         guard isSmall != small else { return }
         isSmall = small
+        smallContentTask?.cancel()
         if small {
+            keepsSmallContent = true
             isTitleFocused = false
             pointerOverTitle = false
             nearButton = nil
+        } else {
+            smallContentTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Theme.SmallWindow.fadeDuration))
+                guard !Task.isCancelled else { return }
+                self?.keepsSmallContent = false
+            }
         }
     }
 
@@ -416,17 +432,29 @@ final class PaneModel {
             return
         }
         selectAVD(avd.name)
-        if let shutdown = Self.pendingShutdowns[avd.name] {
-            showStopping(avd.name, until: shutdown)
-            return
-        }
-        guard runningAVDNames.contains(avd.name),
-            let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first(where: {
-                $0.avdName == avd.name
-            })
-        else { return }
         if emulator != nil { disconnect() }
-        connect(to: running)
+        follow(avd.name)
+    }
+
+    /// Shows what the AVD is doing: attaches to it, or waits for it to go or to come up.
+    /// Returns where it led, so an attach request can wait for one that isn't there yet.
+    @discardableResult
+    private func follow(_ avdName: String) -> EmulatorRoute {
+        let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first { $0.avdName == avdName }
+        let shutdown = Self.pendingShutdowns[avdName]
+        let launched = Self.launches[avdName].flatMap { $0.isAlive ? $0 : nil }
+        let route = EmulatorRoute(
+            isShuttingDown: shutdown != nil, isRunning: running != nil, isLaunched: launched != nil)
+        switch route {
+        case .stopping: if let shutdown { showStopping(avdName, until: shutdown) }
+        case .connect: if let running { connect(to: running) }
+        case .waitForLaunch:
+            waitForStart(of: avdName, launched: launched)
+            launchedEmulator = launched
+            resumeSlowStartTimer(avdName)
+        case .stopped: break
+        }
+        return route
     }
 
     func selectAVD(_ name: String) {
@@ -484,9 +512,16 @@ final class PaneModel {
     /// The AVD being started (by Pane, or elsewhere for an attach request), for the title.
     private(set) var launchedAVDName: String?
 
-    /// Drops what Pane knows about the emulator it launched (once it is gone).
+    /// The window stops following the emulator it launched: it has gone, or the window shows
+    /// another. A launch still waiting for its PID runs on, so the emulator is known as Pane's;
+    /// one that hasn't begun never does.
     private func forgetLaunch() {
-        startTask?.cancel()
+        if let pendingLaunch {
+            pendingLaunch.isAbandoned = true
+            self.pendingLaunch = nil
+        } else {
+            startTask?.cancel()
+        }
         startTask = nil
         launchedEmulator = nil
         launchedAVDName = nil
@@ -504,7 +539,7 @@ final class PaneModel {
         }
         launch(avdName: avd.name, profile: avd.profile)
         guard status == .starting else { return }
-        beginSlowStartTimer()
+        beginSlowStartTimer(avd.name)
         showsStartingPill = true
         startingPillTask = Task { [weak self] in
             try? await Task.sleep(for: Theme.SmallWindow.startingPill)
@@ -523,14 +558,30 @@ final class PaneModel {
 
     /// Counts a slow start from the press (or the attach request), through launching and
     /// booting, until Android is up or the start ends.
-    private func beginSlowStartTimer() {
-        isSlowStart = false
-        slowStartTask?.cancel()
+    private func beginSlowStartTimer(_ avdName: String) {
+        Self.startPresses.pressed(avdName, at: .now)
+        resumeSlowStartTimer(avdName)
+    }
+
+    /// Goes on counting from the original press, after the window showed another emulator.
+    private func resumeSlowStartTimer(_ avdName: String) {
+        endSlowStartTimer()
+        guard let left = Self.startPresses.untilSlow(avdName, after: Self.slowStartDelay, at: .now) else { return }
+        guard left > .zero else {
+            isSlowStart = true
+            return
+        }
         slowStartTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.slowStartDelay)
+            try? await Task.sleep(for: left)
             guard !Task.isCancelled else { return }
             self?.isSlowStart = true
         }
+    }
+
+    private func endSlowStartTimer() {
+        slowStartTask?.cancel()
+        slowStartTask = nil
+        isSlowStart = false
     }
 
     private func launch(avdName: String, profile: DeviceProfile) {
@@ -555,7 +606,7 @@ final class PaneModel {
         let shutdown = Self.pendingShutdowns[avdName]
         startTask = Task { [weak self] in
             await shutdown?.value
-            guard !Task.isCancelled, !ticket.stopPressed else { return }
+            guard !Task.isCancelled, !ticket.stopPressed, !ticket.isAbandoned else { return }
             let launched: LaunchedEmulator
             do {
                 launched = try await EmulatorLauncher.launch(
@@ -564,26 +615,28 @@ final class PaneModel {
             } catch {
                 guard let self else { return }
                 if self.pendingLaunch === ticket { self.pendingLaunch = nil }
-                guard !Task.isCancelled, !ticket.stopPressed else { return }
+                guard !Task.isCancelled, !ticket.stopPressed, !ticket.isAbandoned else { return }
                 self.log.error("Launch failed: \(String(describing: error), privacy: .public)")
                 self.startProblem = "The emulator didn't start."
                 self.forgetLaunch()
                 self.status = .noEmulator
                 return
             }
-            guard let self else { return }
-            if self.pendingLaunch === ticket { self.pendingLaunch = nil }
+            if !ticket.stopPressed { Self.launches[avdName] = launched }
+            if self?.pendingLaunch === ticket { self?.pendingLaunch = nil }
             if ticket.stopPressed {
-                self.log.info(
+                self?.log.info(
                     "Stopping \(avdName, privacy: .public), PID \(launched.pid): Stop was pressed while it launched")
                 _ = await EmulatorLauncher.stop(
                     pid: launched.pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
                     pollInterval: Theme.Timing.stopPoll)
                 return
             }
+            guard let self else { return }
             // Anything else that moved on (a switch to another AVD) leaves it running, as a
             // closed window does.
-            guard !Task.isCancelled, self.status == .starting, self.launchedAVDName == avdName else { return }
+            guard !Task.isCancelled, !ticket.isAbandoned, self.status == .starting, self.launchedAVDName == avdName
+            else { return }
             self.log.info("Launched \(avdName, privacy: .public) as PID \(launched.pid)")
             self.launchedEmulator = launched
             self.waitForStart(of: avdName, launched: launched)
@@ -615,6 +668,7 @@ final class PaneModel {
             }
             guard let self, self.status == .starting, !Task.isCancelled else { return }
             self.startProblem = "The emulator didn't start."
+            Self.launches[avdName] = nil
             self.forgetLaunch()
             self.status = .noEmulator
         }
@@ -649,8 +703,8 @@ final class PaneModel {
             // which process it is.
             pendingLaunch.stopPressed = true
             startTask = nil
+            self.pendingLaunch = nil
         }
-        pendingLaunch = nil
         let avdName = launchedAVDName
         forgetLaunch()
         guard let avdName else {
@@ -659,6 +713,7 @@ final class PaneModel {
         }
         if let launch {
             Self.pendingShutdowns[avdName] = launch
+            Self.startPresses.ended(avdName)
             showStopping(avdName, until: launch)
         } else if let launched, launched.isAlive {
             showStopping(avdName, until: Self.shutDown(avdName, pid: launched.pid, askToQuit: nil))
@@ -675,6 +730,7 @@ final class PaneModel {
     private static func shutDown(
         _ avdName: String, pid: Int32, askToQuit: (@Sendable () async -> Void)?
     ) -> Task<Void, Never> {
+        launches[avdName] = nil
         let shutdown = Task {
             _ = await EmulatorLauncher.stop(
                 pid: pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
@@ -685,23 +741,31 @@ final class PaneModel {
         return shutdown
     }
 
-    /// Shows the AVD stopping until `shutdown` is over, then Start.
+    /// Shows the AVD stopping until `shutdown` is over, then Start, or the wait for its next
+    /// start when an attach request asked for it (`attachesAfterStopping`).
     private func showStopping(_ avdName: String, until shutdown: Task<Void, Never>) {
         selectedAVDName = avdName
         shuttingDownAVDName = avdName
+        attachesAfterStopping = false
         status = .shuttingDown
         Task { [weak self] in
             await shutdown.value
             if Self.pendingShutdowns[avdName] == shutdown { Self.pendingShutdowns[avdName] = nil }
             guard let self, self.status == .shuttingDown, self.shuttingDownAVDName == avdName else { return }
             self.shuttingDownAVDName = nil
-            self.status = .noEmulator
+            if self.attachesAfterStopping {
+                self.waitForStart(of: avdName, launched: nil)
+                self.beginSlowStartTimer(avdName)
+            } else {
+                self.status = .noEmulator
+            }
         }
     }
 
     /// Shows an AVD that something else is starting or has started (the emulator wrapper:
-    /// `pane://attach?avd=` or `--attach`). Attaches if it is running, else waits for it. Never
-    /// launches anything, and never stops the emulator on screen.
+    /// `pane://attach?avd=` or `--attach`). Attaches if it is running, else waits for it; one
+    /// that is shutting down goes first. Never launches anything, and never stops the emulator
+    /// on screen.
     func requestAttach(avdName: String) { settling { attachWhenRunning(avdName: avdName) } }
 
     private func attachWhenRunning(avdName: String) {
@@ -716,13 +780,14 @@ final class PaneModel {
         reconnectAttempt = 0
         if emulator != nil { disconnect() }
         if let avd = avds.first(where: { $0.name == avdName }) { setProfile(avd.profile, avd: avd.name) }
-        if let running {
-            status = .noEmulator
-            connect(to: running)
-        } else {
-            launchedEmulator = nil
+        forgetLaunch()
+        status = .noEmulator
+        switch follow(avdName) {
+        case .stopping: attachesAfterStopping = true
+        case .connect, .waitForLaunch: break
+        case .stopped:
             waitForStart(of: avdName, launched: nil)
-            beginSlowStartTimer()
+            beginSlowStartTimer(avdName)
         }
     }
 
@@ -747,7 +812,7 @@ final class PaneModel {
         Self.ownedEmulatorPIDs.remove(current.pid)
         status = .starting
         launchedAVDName = avdName
-        beginSlowStartTimer()
+        beginSlowStartTimer(avdName)
         let shutdown = Self.shutDown(avdName, pid: current.pid, askToQuit: quit)
         startTask?.cancel()
         startTask = Task { [weak self] in
@@ -798,13 +863,7 @@ final class PaneModel {
         startProblem = nil
         selectedAVDName = avdName
         if let avd = selectedAVD { setProfile(avd.profile, avd: avd.name) }
-        if let shutdown = Self.pendingShutdowns[avdName] {
-            showStopping(avdName, until: shutdown)
-        } else if let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first(where: {
-            $0.avdName == avdName
-        }) {
-            connect(to: running)
-        }
+        follow(avdName)
     }
 
     /// The window is closing: lets go of the emulator (which keeps running) and stops watching.
@@ -813,7 +872,7 @@ final class PaneModel {
         tools.deactivate()
         exportTask?.cancel()
         reconnectTask?.cancel()
-        startTask?.cancel()
+        forgetLaunch()
         slowStartTask?.cancel()
         endStartingPill()
         disconnect()
@@ -1343,7 +1402,7 @@ final class PaneModel {
     private func connect(to emulator: RunningEmulator) {
         let wasStarting = status == .starting
         self.emulator = emulator
-        if let launched = launchedEmulator?.pid, launchedAVDName == emulator.avdName,
+        if let launched = Self.launches[emulator.avdName]?.pid,
             emulator.pid == launched || EmulatorLauncher.parentPID(of: emulator.pid) == launched
         {
             Self.ownedEmulatorPIDs.insert(emulator.pid)
@@ -1352,6 +1411,8 @@ final class PaneModel {
         setProfile(
             emulator.avdDirectory.map(DeviceProfile.load(avdDirectory:)) ?? DeviceProfile(), avd: emulator.avdName)
         status = wasStarting ? .booting : .connecting
+        // Back on one that is still coming up: Stop is due from the original press.
+        if !wasStarting, ownsEmulator { resumeSlowStartTimer(emulator.avdName) }
         hasFrame = false
         isBooted = false
         log.info(
@@ -1931,4 +1992,6 @@ final class RecorderSlot: Sendable {
 /// One Start's launch while it waits for the helper's PID.
 @MainActor private final class PendingLaunch {
     var stopPressed = false
+    /// The window moved on to another emulator.
+    var isAbandoned = false
 }
