@@ -173,7 +173,9 @@ private struct PaneCardView: View {
             .padding(.top, Theme.DialogCard.bodyGap)
             .padding(.bottom, Theme.DialogCard.buttonsGap)
         case .recording(let url):
+            // The box keeps its edges; what doesn't fit in it scrolls inside.
             CardScroll { recordingRow(url) }
+                .modifier(CardList())
                 .padding(.top, Theme.DialogCard.bodyGap)
                 .padding(.bottom, Theme.DialogCard.buttonsGap)
         }
@@ -267,7 +269,6 @@ private struct PaneCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.DialogCard.fileInset)
-        .modifier(CardList())
     }
 }
 
