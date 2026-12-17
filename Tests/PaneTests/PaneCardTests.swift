@@ -53,6 +53,25 @@ struct PaneCardTests {
         #expect(card.handleKey(code: kVK_Space, isRepeat: true, at: Self.later) == .passed)
     }
 
+    /// No modifier puts a line break in a field: Return and Enter are always the card's.
+    @Test func returnWithModifiersNeverReachesTheField() {
+        let card = card(.link(recent: []), fields: ["a://b"])
+        card.takeFocus()
+        for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
+            #expect(card.handleKey(code: code, isRepeat: false, at: Self.later, modifiers: .option) == .confirm)
+            #expect(
+                card.handleKey(code: code, isRepeat: false, at: Self.later, modifiers: [.option, .shift]) == .confirm)
+            #expect(card.handleKey(code: code, isRepeat: false, at: Self.later, modifiers: .control) == .handled)
+            #expect(card.handleKey(code: code, isRepeat: false, at: Self.later, modifiers: .command) == .handled)
+            #expect(card.handleKey(code: code, isRepeat: true, at: Self.later, modifiers: .option) == .handled)
+        }
+    }
+
+    @Test func otherKeysWithModifiersGoOn() {
+        #expect(card().handleKey(code: kVK_ANSI_L, isRepeat: false, at: Self.later, modifiers: .command) == .passed)
+        #expect(card().handleKey(code: kVK_Escape, isRepeat: false, at: Self.later, modifiers: .option) == .passed)
+    }
+
     @Test func escCancelsAtAnyTime() {
         #expect(card().handleKey(code: kVK_Escape, isRepeat: false, at: Self.opened) == .cancel)
         #expect(card().handleKey(code: kVK_Escape, isRepeat: true, at: Self.later) == .handled)
@@ -96,7 +115,7 @@ struct PaneCardTests {
         }
         #expect(seen == [.item(0), .cancel, .field(0)])
         card.fields[0] = "a://b"
-        _ = card.handleKey(code: kVK_Tab, isRepeat: false, at: Self.later, backwards: true)
+        _ = card.handleKey(code: kVK_Tab, isRepeat: false, at: Self.later, modifiers: .shift)
         #expect(card.focused == .action)
     }
 

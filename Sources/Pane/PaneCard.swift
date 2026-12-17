@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 import Observation
@@ -132,17 +133,43 @@ final class PaneCard {
 
     // MARK: Keys
 
+    /// The modifier keys held with a key.
+    struct Modifiers: OptionSet {
+        let rawValue: Int
+        static let shift = Modifiers(rawValue: 1 << 0)
+        static let option = Modifiers(rawValue: 1 << 1)
+        static let control = Modifiers(rawValue: 1 << 2)
+        static let command = Modifiers(rawValue: 1 << 3)
+
+        init(rawValue: Int) { self.rawValue = rawValue }
+
+        init(_ flags: NSEvent.ModifierFlags) {
+            self = []
+            if flags.contains(.shift) { insert(.shift) }
+            if flags.contains(.option) { insert(.option) }
+            if flags.contains(.control) { insert(.control) }
+            if flags.contains(.command) { insert(.command) }
+        }
+    }
+
     /// A key pressed while the card is open. Return must be a fresh press made once the card is
-    /// up, never one held since before. So must Space, unless it is typed into a field.
-    func handleKey(code: Int, isRepeat: Bool, at time: TimeInterval, backwards: Bool = false) -> KeyResult {
+    /// up, never one held since before. So must Space, unless it is typed into a field. Return
+    /// and Enter are the card's with any modifier, so none puts a line break in a field; with
+    /// none or Option they run the action. Other keys with Command, Option or Control go on to
+    /// the menus and the field.
+    func handleKey(code: Int, isRepeat: Bool, at time: TimeInterval, modifiers: Modifiers = []) -> KeyResult {
         let isFresh = !isRepeat && hasArrived(at: time)
+        let others = modifiers.subtracting(.shift)
         switch code {
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            return isFresh && canConfirm ? .confirm : .handled
+            let runs = others.isEmpty || others == .option
+            return runs && isFresh && canConfirm ? .confirm : .handled
+        case _ where !others.isEmpty:
+            return .passed
         case kVK_Escape:
             return isRepeat ? .handled : .cancel
         case kVK_Tab:
-            moveFocus(backwards: backwards)
+            moveFocus(backwards: modifiers.contains(.shift))
             return .handled
         case kVK_Space:
             if case .field = focused { return .passed }

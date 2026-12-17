@@ -637,13 +637,13 @@ final class PaneWindow: NSWindow {
                 return true
             }
         }
-        guard let card = model.card, isDown, event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+        guard let card = model.card, isDown,
             // An input method is still composing: Return and Esc are its own.
             (firstResponder as? NSTextView)?.hasMarkedText() != true
         else { return false }
         let result = card.handleKey(
             code: Int(event.keyCode), isRepeat: event.isARepeat, at: event.timestamp,
-            backwards: event.modifierFlags.contains(.shift))
+            modifiers: PaneCard.Modifiers(event.modifierFlags))
         guard result != .passed else { return false }
         keyTakenByCard = event.keyCode
         switch result {
@@ -804,19 +804,20 @@ final class TitlebarToolbar: NSObject, NSToolbarDelegate {
         item.toolTip = "More"
         // Bordered gives the system's glass pill, as Device Hub's More has.
         item.isBordered = true
-        item.autovalidates = false
         item.target = self
         item.action = #selector(pressMore(_:))
         return item
     }
 
-    /// Dims More in place, pill and all, as far as the dim takes the rest of the window: the
-    /// system draws it over the content, so the dim itself can't reach it.
+    /// Dims More in place, pill and all, to `opacity.disabled` once, as any disabled control.
+    /// The system draws it over the content, so the card's dim can't reach it. The item itself
+    /// stays enabled, since AppKit would dim its glyph a second time: its press does nothing
+    /// while a card is open (`toggleMoreMenu`), and VoiceOver reads it as dimmed.
     func setEnabled(_ enabled: Bool, in window: NSWindow) {
-        window.toolbar?.items.first { $0.itemIdentifier == Self.more }?.isEnabled = enabled
         guard let titleBar = window.standardWindowButton(.closeButton)?.superview,
             let more = titleBar.subviews.first(where: { Self.moreButton(in: $0) != nil })
         else { return }
+        Self.moreButton(in: more)?.setAccessibilityEnabled(enabled)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Theme.DialogCard.fadeDuration
             more.animator().alphaValue = enabled ? 1 : Theme.DialogCard.moreOpacity
