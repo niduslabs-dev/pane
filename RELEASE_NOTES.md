@@ -6,6 +6,13 @@ them short, one change per line, with no full stop at the end. Add a `## X.Y.Z` 
 before tagging `vX.Y.Z`. Pane also bundles this file: Settings' What's new lists every
 section up to the running version.
 
+## 1.3.0
+
+- With no emulator running, Pane is a small window with your device and Start
+- It grows when Android is ready and shrinks back to the same spot when you shut down
+- A start that takes too long can now be stopped while Android is booting
+- Fixed the spinner that couldn't be seen in light mode
+
 ## 1.2.4
 
 - Emulators keep their last state by default
