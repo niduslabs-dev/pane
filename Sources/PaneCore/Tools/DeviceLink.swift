@@ -7,7 +7,7 @@ public enum DeviceLink {
         case controlCharacters
         case noScheme
 
-        /// One short line for the sheet.
+        /// One short line for the card.
         public var message: String {
             switch self {
             case .empty: "Enter a link."
@@ -52,7 +52,7 @@ public enum DeviceLink {
     }
 }
 
-/// The links opened lately on one AVD, newest first, for the Open Link sheet's Recent list.
+/// The links opened lately on one AVD, newest first, for the Open Link card's Recent list.
 public struct RecentLinks: Sendable, Equatable {
     public static let limit = 5
 

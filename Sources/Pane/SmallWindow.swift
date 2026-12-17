@@ -107,9 +107,9 @@ private struct StoppedDevice: View {
     }
 
     @ViewBuilder private var actions: some View {
-        // An open menu has Return: Start gives it up until the menu closes.
-        let takesReturn = model.menu == nil && model.status == .noEmulator
-        Button(model.isBlocked ? "Restart emulator" : "Start", action: start)
+        // An open menu or card has Return: Start gives it up until that closes.
+        let takesReturn = model.menu == nil && model.card == nil && model.status == .noEmulator
+        Button(model.isBlocked ? "Restart emulator…" : "Start", action: start)
             .buttonStyle(CapsuleButtonStyle(horizontalPadding: Theme.Capsule.startPadding))
             .keyboardShortcut(takesReturn ? .defaultAction : nil)
             .disabled(model.selectedAVD == nil)

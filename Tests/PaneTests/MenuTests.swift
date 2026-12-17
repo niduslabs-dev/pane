@@ -247,7 +247,8 @@ import Testing
         #expect(item.keyEquivalent == "e")
         #expect(item.keyEquivalentModifierMask == [.command])
         #expect(item.deviceCommand == .showSwitcher)
-        #expect(items.map(\.title) == ["Switch Emulator\u{2026}", "Restart Emulator", "Shut Down Emulator"])
+        #expect(
+            items.map(\.title) == ["Switch Emulator\u{2026}", "Restart Emulator\u{2026}", "Shut Down Emulator\u{2026}"])
     }
 
     @Test func commandEIsNotTakenByAnotherMenuItem() {

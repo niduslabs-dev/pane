@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import os
 
 /// One Pane window and the emulator it shows: owns the window's model, is the window's
-/// delegate, runs the menus' commands, presents the sheets and the emulator switcher, and
+/// delegate, runs the menus' commands, opens the cards and the emulator switcher, and
 /// remembers where each emulator's window sits.
 @MainActor
 final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
@@ -26,7 +26,6 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
     private var spot = WindowSpot(centre: .zero)
     /// True while Pane itself moves or resizes the window, so that isn't taken for a drag.
     private var isAdjustingFrame = false
-    private var openSheet: NSWindow?
     /// The window's morph to a new device shape while it runs (board 27).
     private var morph: WindowMorph?
     /// Shut Down's short wait before the window shrinks, so the Stopping… pill is seen first.
@@ -57,10 +56,8 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         model.onShowEmulators = { [weak self] anchor in self?.showEmulatorsMenu(above: anchor) }
         model.onRestartBlocked = { [weak self] in self?.restartBlocked() }
         model.onCommand = { [weak self] command in self?.perform(command) }
-        model.onDeviceGone = { [weak self] in
-            guard let self, let sheet = self.openSheet, sheet.sheetParent != nil else { return }
-            self.window.endSheet(sheet)
-        }
+        model.onCardChange = { [weak self] isOpen in self?.cardChanged(isOpen: isOpen) }
+        followCard()
         if let trailing = window.trafficLightsTrailingEdge {
             model.titleLeadingInset = trailing + Theme.Window.titleGap
         }
@@ -212,7 +209,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
             adjusting { window.setFrame(target, display: true) }
             settled()
         }
-        if !small, window.isKeyWindow { window.makeFirstResponder(model.screenView) }
+        if !small, window.isKeyWindow, model.card == nil { window.makeFirstResponder(model.screenView) }
     }
 
     private var reducesMotion: Bool {
@@ -285,6 +282,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
     func validateMenuItem(_ item: NSMenuItem) -> Bool { DeviceMenu.validate(item, model: model) }
 
     func perform(_ command: DeviceCommand) {
+        if model.card != nil, command.waitsForCard { return }
         switch command {
         case .openLink: showOpenLink(text: "")
         case .copyScreenshot: model.copyScreenshot()
@@ -309,39 +307,116 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         }
     }
 
-    // MARK: Sheets
+    // MARK: Cards
+
+    /// Opens a card, unless the window has one or a file panel already.
+    private func open(_ card: PaneCard) {
+        guard window.attachedSheet == nil else { return }
+        model.openCard(card)
+    }
+
+    /// Closes the card once the window no longer shows what it is about. A reconnect passes
+    /// through "no emulator" within one step, so this looks a moment later.
+    private func followCard() {
+        let gone = withObservationTracking {
+            model.card.map { !$0.subject.isShown(by: model.cardSubject) } ?? false
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followCard() }
+        }
+        if gone { model.cancelCard() }
+    }
+
+    /// A card opened or closed: More waits for it, and the keys go to it and back to the device,
+    /// or to Start.
+    private func cardChanged(isOpen: Bool) {
+        window.setMoreEnabled(!isOpen)
+        if isOpen {
+            window.makeFirstResponder(nil)
+        } else {
+            focusContent()
+        }
+    }
+
+    private func focusContent() {
+        if model.isSmall {
+            model.focusStart()
+        } else {
+            window.makeFirstResponder(model.screenView)
+        }
+    }
+
+    /// A card about the emulator on screen.
+    private func emulatorSubject(_ emulator: RunningEmulator) -> CardSubject {
+        CardSubject(avdName: emulator.avdName, pid: emulator.pid)
+    }
+
+    /// What Shut down and Restart cost, in every card.
+    private static let appsWillClose = "Open apps will close."
 
     /// Open Link. `text` prefills the field (checks use it; the menu passes none).
     func showOpenLink(text: String) {
-        guard model.status == .live, window.attachedSheet == nil else { return }
+        guard model.status == .live, let emulator = model.emulator, model.card == nil else { return }
         model.tools.deactivate()
-        openSheet = SheetPresenter.present(on: window) { close in
-            OpenLinkSheet(model: model, close: close, text: text)
+        let recent = model.recentLinks
+        open(
+            PaneCard(
+                title: "Open link", action: "Open", content: .link(recent: recent),
+                subject: emulatorSubject(emulator), fields: [text],
+                onItem: { [weak self] card, index in
+                    // A recent link fills the field and opens.
+                    card.fields[0] = recent[index]
+                    self?.model.confirmCard()
+                }, onConfirm: { [weak self] in self?.openLink(from: $0) }))
+    }
+
+    /// The card waits for Android. A link that doesn't open leaves it up, saying why.
+    private func openLink(from card: PaneCard) {
+        card.problem = nil
+        card.isBusy = true
+        Task { [weak self] in
+            guard let model = self?.model else { return }
+            let failure = await model.openLink(card.fields[0])
+            card.isBusy = false
+            guard model.card === card else { return }
+            guard let failure else {
+                model.cancelCard()
+                return
+            }
+            card.problem = failure
+            card.focus(.field(0))
+            StatusAnnouncer.announce(failure)
         }
     }
 
     func showCustomLocation(latitude: String?, longitude: String?) {
-        guard model.status == .live, window.attachedSheet == nil else { return }
+        guard model.status == .live, let emulator = model.emulator else { return }
         let current = model.customLocation
-        openSheet = SheetPresenter.present(on: window) { close in
-            LocationSheet(
-                model: model, close: close, latitude: latitude ?? current.map { String($0.latitude) } ?? "",
-                longitude: longitude ?? current.map { String($0.longitude) } ?? "")
-        }
+        open(
+            PaneCard(
+                title: "Set location", line: "Stays until you choose Default.", action: "Set", content: .location,
+                subject: emulatorSubject(emulator),
+                fields: [
+                    latitude ?? current.map { String($0.latitude) } ?? "",
+                    longitude ?? current.map { String($0.longitude) } ?? "",
+                ],
+                onConfirm: { [weak self] card in self?.model.setCustomLocation(card.location) }))
     }
 
     /// Export Recording as GIF: offers the last recording, or any movie.
     func chooseRecordingToExport() {
-        guard window.attachedSheet == nil else { return }
+        guard window.attachedSheet == nil, model.card == nil else { return }
         guard let last = model.settings.lastRecording else {
             chooseMovie()
             return
         }
-        openSheet = SheetPresenter.present(on: window) { [weak self] close in
-            ExportGIFSheet(
-                recording: last, close: close, export: { self?.model.exportGIF(from: last) },
-                chooseAnother: { self?.chooseMovie() })
-        }
+        open(
+            PaneCard(
+                title: "Export recording as GIF", line: "Saved next to the recording.", action: "Export",
+                content: .recording(last), subject: CardSubject(avdName: model.shownAVDName),
+                onItem: { [weak self] _, _ in
+                    self?.model.cancelCard()
+                    self?.chooseMovie()
+                }, onConfirm: { [weak self] _ in self?.model.exportGIF(from: last) }))
     }
 
     private func chooseMovie() {
@@ -358,40 +433,31 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         }
     }
 
-    /// Restarting or shutting down an emulator Pane didn't start asks first.
+    /// Restart and Shut Down always ask first, also for an emulator Pane started.
     func restart() {
-        guard model.emulator != nil else { return }
-        if model.ownsEmulator {
-            model.restartEmulator()
-            return
-        }
-        SheetPresenter.confirm(
-            on: window, message: "Restart \(model.title)?",
-            detail: "Pane didn't start this emulator. Restarting it closes any apps running on it.",
-            action: "Restart emulator"
-        ) { [weak self] in self?.model.restartEmulator() }
+        guard let emulator = model.emulator else { return }
+        open(
+            PaneCard(
+                title: "Restart \(emulator.avdName)?", line: Self.appsWillClose, action: "Restart",
+                subject: emulatorSubject(emulator), onConfirm: { [weak self] _ in self?.model.restartEmulator() }))
     }
 
-    /// Restarting an emulator Pane can't reach always asks: it can't tell who started it.
+    /// The same for an emulator Pane can't reach.
     private func restartBlocked() {
-        guard model.isBlocked, window.attachedSheet == nil else { return }
-        openSheet = SheetPresenter.confirm(
-            on: window, message: "Restart \(model.title)?", detail: "Restarting it closes any apps running on it.",
-            action: "Restart emulator"
-        ) { [weak self] in self?.model.restartBlockedEmulator() }
+        guard model.isBlocked, let avd = model.shownAVDName else { return }
+        open(
+            PaneCard(
+                title: "Restart \(avd)?", line: Self.appsWillClose, action: "Restart",
+                subject: CardSubject(avdName: avd, occupant: model.cardSubject.occupant),
+                onConfirm: { [weak self] _ in self?.model.restartBlockedEmulator() }))
     }
 
     func shutDown() {
-        guard model.emulator != nil else { return }
-        if model.ownsEmulator {
-            model.shutDownEmulator()
-            return
-        }
-        SheetPresenter.confirm(
-            on: window, message: "Shut down \(model.title)?",
-            detail: "Pane didn't start this emulator. Shutting it down closes any apps running on it.",
-            action: "Shut down emulator"
-        ) { [weak self] in self?.model.shutDownEmulator() }
+        guard let emulator = model.emulator else { return }
+        open(
+            PaneCard(
+                title: "Shut down \(emulator.avdName)?", line: Self.appsWillClose, action: "Shut Down",
+                subject: emulatorSubject(emulator), onConfirm: { [weak self] _ in self?.model.shutDownEmulator() }))
     }
 
     // MARK: Emulator switcher
@@ -400,7 +466,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
 
     /// Opens More's menu under its button, or closes it when it is open.
     func toggleMoreMenu() {
-        guard !close(menuAt: .more), window.attachedSheet == nil else { return }
+        guard !close(menuAt: .more), window.attachedSheet == nil, model.card == nil else { return }
         model.refreshDeviceSettings()
         model.menu = PaneMenu(
             label: "More", anchor: .more, items: DeviceMenu.morePanelItems(model: model), width: Theme.Menu.width,
@@ -410,7 +476,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
     /// Opens the emulator switcher under the title's device name, or closes it when it is open.
     /// It opens with this window's row highlighted.
     func showSwitcher() {
-        guard !close(menuAt: .title), window.attachedSheet == nil else { return }
+        guard !close(menuAt: .title), window.attachedSheet == nil, model.card == nil else { return }
         model.isTitleFocused = false
         let items = DeviceMenu.switcherPanelItems(entries: switcherEntries())
         model.menu = PaneMenu(
@@ -465,14 +531,10 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
         model.windowResignedKey()
     }
 
-    /// Keys go to the emulator's screen whenever the window is key, and to Start while it is
-    /// small.
+    /// Keys go to the emulator's screen whenever the window is key, to Start while it is small,
+    /// and to an open card first.
     func windowDidBecomeKey(_ notification: Notification) {
-        if model.isSmall {
-            model.focusStart()
-        } else {
-            window.makeFirstResponder(model.screenView)
-        }
+        if let card = model.card { card.takeFocus() } else { focusContent() }
         model.windowBecameKey()
         onBecameKey()
     }

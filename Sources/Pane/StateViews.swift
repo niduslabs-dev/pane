@@ -128,7 +128,7 @@ extension AnyTransition {
 }
 
 /// Can't connect (canvas error state): a card in the frame's place with Restart emulator.
-/// Restarting an emulator Pane didn't start asks first.
+/// It asks first.
 struct ErrorCard: View {
     let model: PaneModel
     @Environment(\.colorSchemeContrast) private var contrast
@@ -146,7 +146,7 @@ struct ErrorCard: View {
                 .font(Theme.Typeface.cardBody)
                 .foregroundStyle(Color(nsColor: Theme.Palette.textSecondary))
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Restart emulator") { restart() }
+            Button("Restart emulator…") { model.onCommand(.restart) }
                 .buttonStyle(CapsuleButtonStyle(horizontalPadding: Theme.Capsule.standardPadding))
                 .padding(.top, Theme.ErrorCard.actionExtraGap)
         }
@@ -164,19 +164,6 @@ struct ErrorCard: View {
                     lineWidth: contrast == .increased
                         ? Theme.ErrorCard.hairlineIncreasedContrast : Theme.ErrorCard.hairline)
         )
-    }
-
-    private func restart() {
-        if model.ownsEmulator {
-            model.restartEmulator()
-            return
-        }
-        guard let window = model.screenView.window ?? NSApp.windows.first(where: { $0 is PaneWindow }) else { return }
-        SheetPresenter.confirm(
-            on: window, message: "Restart \(model.title)?",
-            detail: "Pane didn't start this emulator. Restarting it closes any apps running on it.",
-            action: "Restart emulator"
-        ) { model.restartEmulator() }
     }
 }
 

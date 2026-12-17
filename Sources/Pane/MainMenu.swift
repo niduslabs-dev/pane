@@ -64,7 +64,7 @@ enum MainMenu {
         fileItem.submenu = fileMenu
         main.addItem(fileItem)
 
-        // The standard items serve the sheets' text fields; Paste in the window pastes on the device.
+        // The standard items serve the cards' text fields; Paste in the window pastes on the device.
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit")
         editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")

@@ -255,11 +255,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         /// Background checks can't drag files, press keys or type in a window that isn't in
         /// front, so the debug build takes `pane://check-…` URLs that call the same handlers:
         /// `check-hover?file=…`, `check-hover-end`, `check-drop?file=…`, `check-paste`,
-        /// `check-open-link?text=…` (the sheet, prefilled), `check-location?lat=…&lon=…` (the
-        /// sheet, prefilled), `check-gif?file=…`, `check-switcher` (opens the title's menu),
+        /// `check-open-link?text=…` (the card, prefilled), `check-location?lat=…&lon=…` (the
+        /// card, prefilled), `check-gif?file=…`, `check-switcher` (opens the title's menu),
         /// `check-settings`, `check-update?state=…`, `check-drop-hover?on=1|0` (the pointer over the
-        /// drop card, which holds a finished card open), `check-restart` and `check-shutdown` (their sheets),
-        /// `check-export-gif?file=…` (the Export GIF sheet for that recording), `check-more` (More's
+        /// drop card, which holds a finished card open), `check-restart` and `check-shutdown` (their cards),
+        /// `check-export-gif?file=…` (the Export GIF card for that recording), `check-more` (More's
         /// menu), `check-posture?n=…` (asks for a posture by number), `check-save-folder?path=…` (Save to, as the folder picker would
         /// set it) and `check-select?label=…` (opens a select's menu).
         private func handleCheckURL(_ url: URL) -> Bool {
@@ -589,6 +589,8 @@ final class PaneWindow: NSWindow {
     /// rest (an inactive window).
     override func sendEvent(_ event: NSEvent) {
         if event.type == .mouseMoved { hosting?.reportPointer(event) }
+        if event.type == .keyDown || event.type == .keyUp, attachedSheet == nil, cardTakes(event) { return }
+        if event.type == .leftMouseDown { model.clickActivates = !model.isKey }
         // In the small window the keys are on its buttons, so an open menu takes them here,
         // before Return could press Start under it.
         if event.type == .keyDown || event.type == .keyUp, model.isSmall, model.menu != nil, attachedSheet == nil,
@@ -598,7 +600,7 @@ final class PaneWindow: NSWindow {
         }
         // The title bar takes clicks before the content under it, so a click on the device
         // name is handed to the emulator switcher here.
-        if event.type == .leftMouseDown, attachedSheet == nil {
+        if event.type == .leftMouseDown, attachedSheet == nil, model.card == nil {
             model.isTitleFocused = false
             let point = CGPoint(x: event.locationInWindow.x, y: frame.height - event.locationInWindow.y)
             if model.switcherHitFrame.contains(point) {
@@ -611,6 +613,52 @@ final class PaneWindow: NSWindow {
         }
         super.sendEvent(event)
     }
+
+    /// The key whose press the card took, until it comes up.
+    private var keyTakenByCard: UInt16?
+
+    /// Gives the open card its keys before anything under it. The rest of a press it took
+    /// (repeats, the release) is kept from what has the keys after it closed, so a held Return
+    /// never reaches the device or Start.
+    private func cardTakes(_ event: NSEvent) -> Bool {
+        let isDown = event.type == .keyDown
+        if event.keyCode == keyTakenByCard {
+            if isDown, event.isARepeat, model.card == nil { return true }
+            if !isDown {
+                keyTakenByCard = nil
+                return true
+            }
+        }
+        guard let card = model.card, isDown, event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+            // An input method is still composing: Return and Esc are its own.
+            (firstResponder as? NSTextView)?.hasMarkedText() != true
+        else { return false }
+        let result = card.handleKey(
+            code: Int(event.keyCode), isRepeat: event.isARepeat, at: event.timestamp,
+            backwards: event.modifierFlags.contains(.shift))
+        guard result != .passed else { return false }
+        keyTakenByCard = event.keyCode
+        switch result {
+        case .confirm: model.confirmCard()
+        case .cancel: model.cancelCard()
+        case .handled, .passed: break
+        }
+        return true
+    }
+
+    /// Command-period cancels the card, as it does a dialog.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if model.card != nil, attachedSheet == nil, event.modifierFlags.contains(.command),
+            event.charactersIgnoringModifiers == "."
+        {
+            model.cancelCard()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// More is dimmed while a card is open.
+    func setMoreEnabled(_ enabled: Bool) { toolbarController.setEnabled(enabled, in: self) }
 
     /// Lets a window taller than the screen (Pixel Accurate on a small display) hang off the
     /// bottom, as the Simulator does; only the title bar is kept below the menu bar.
@@ -734,9 +782,23 @@ final class TitlebarToolbar: NSObject, NSToolbarDelegate {
         item.toolTip = "More"
         // Bordered gives the system's glass pill, as Device Hub's More has.
         item.isBordered = true
+        item.autovalidates = false
         item.target = self
         item.action = #selector(pressMore(_:))
         return item
+    }
+
+    /// Dims More in place, pill and all, as far as the dim takes the rest of the window: the
+    /// system draws it over the content, so the dim itself can't reach it.
+    func setEnabled(_ enabled: Bool, in window: NSWindow) {
+        window.toolbar?.items.first { $0.itemIdentifier == Self.more }?.isEnabled = enabled
+        guard let titleBar = window.standardWindowButton(.closeButton)?.superview,
+            let more = titleBar.subviews.first(where: { Self.moreButton(in: $0) != nil })
+        else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Theme.DialogCard.fadeDuration
+            more.animator().alphaValue = enabled ? 1 : Theme.DialogCard.moreOpacity
+        }
     }
 
     @objc private func pressMore(_ sender: Any?) { onMore() }
@@ -745,15 +807,14 @@ final class TitlebarToolbar: NSObject, NSToolbarDelegate {
     /// (`tools/design/checks/measured`) finds it. AppKit draws the item's view itself (not an
     /// `NSButton`), so it is found by its role and name once the window is on screen.
     static func identifyMore(in window: NSWindow) {
-        guard let frame = window.contentView?.superview else { return }
-        func visit(_ view: NSView) -> Bool {
-            if view.accessibilityRole() == .button, view.accessibilityLabel() == "More" || view.toolTip == "More" {
-                view.setAccessibilityIdentifier("window-more")
-                return true
-            }
-            return view.subviews.contains(where: visit)
+        window.contentView?.superview.flatMap(moreButton)?.setAccessibilityIdentifier("window-more")
+    }
+
+    private static func moreButton(in view: NSView) -> NSView? {
+        if view.accessibilityRole() == .button, view.accessibilityLabel() == "More" || view.toolTip == "More" {
+            return view
         }
-        _ = visit(frame)
+        return view.subviews.lazy.compactMap(moreButton).first
     }
 
     /// Whether a click is on More, which opens and closes its menu on its own: the system

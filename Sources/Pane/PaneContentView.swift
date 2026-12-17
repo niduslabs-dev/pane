@@ -13,6 +13,20 @@ struct PaneContentView: View {
     var body: some View {
         let layout = model.shownLayout
         ZStack(alignment: .topLeading) {
+            content(layout)
+                .allowsHitTesting(model.card == nil)
+                .accessibilityHidden(model.card != nil)
+            PaneCardLayer(model: model)
+        }
+        .frame(
+            width: layout.windowContentSize.width, height: layout.windowContentSize.height, alignment: .topLeading
+        )
+        .displayOptions()
+    }
+
+    /// Everything under an open card.
+    private func content(_ layout: DeviceFrameLayout) -> some View {
+        ZStack(alignment: .topLeading) {
             full(layout)
                 .animation(Theme.SmallWindow.fade) { $0.opacity(model.isSmall ? 0 : 1) }
                 .allowsHitTesting(!model.isSmall)
@@ -43,7 +57,6 @@ struct PaneContentView: View {
         .frame(
             width: layout.windowContentSize.width, height: layout.windowContentSize.height, alignment: .topLeading
         )
-        .displayOptions()
     }
 
     private func full(_ layout: DeviceFrameLayout) -> some View {

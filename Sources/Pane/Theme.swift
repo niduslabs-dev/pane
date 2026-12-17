@@ -568,35 +568,68 @@ extension Theme {
         static let gif = GifExporter.Options(maxSide: 640, framesPerSecond: 15)
     }
 
-    /// Sheets (design guide, Sheet): Open Link and Custom Location.
-    enum Sheet {
-        /// Narrower than `size.sheet.confirmationWidth` to fit the window (a recorded deviation).
-        static let width = T.App.Pane.Size.confirmationSheetWidth
-        static let inset = Space.xl
-        static let descriptionGap = Space.s
-        static let bodyGap = Space.l
-        static let footerGap = Space.xl
+    /// The card inside the window that asks or takes a value: Shut down, Restart, Open link, Set
+    /// location, Export GIF. Its width, radius and lift have no tokens yet
+    /// (`docs/tokens-to-add.md`).
+    enum DialogCard {
+        /// Less in a narrow window: the window's width less the margin on each side.
+        static let maxWidth: CGFloat = 320
+        static let radius: CGFloat = 24
+        static let inset = Space.l
+        /// The least room to the window's sides and bottom, and the bottom of the small window.
+        static let margin = Space.m
+        /// From a full window's bottom: over the device's screen, clear of the toolbar.
+        static let lift: CGFloat = 84
+        static let lineGap = Space.xxs
+        static let bodyGap = Space.m
+        static let buttonsGap = Space.l
         static let buttonGap = Space.s
-        /// A file name in a sheet row wraps to at most this many lines.
-        static let fileNameLines = 2
+        static let hairline = T.Border.hairline
+        static let strongEdge = T.Border.hairlineIncreasedContrast
+        static let shadowOpacity = Double(T.App.Pane.Shadow.notice.colour.light.alpha)
+        /// SwiftUI's shadow radius is half the token's blur. Small enough to fade out inside the
+        /// margin, so the window's edge never cuts it.
+        static let shadowRadius = T.App.Pane.Shadow.notice.blur / 2
+        static let shadowY = T.App.Pane.Shadow.notice.y
+        /// Dark: Cancel's fill is lifted off the card, which is the same ink.
+        static let cancelShade = T.Opacity.toolbarPressed
+
         static let fieldHeight = T.Size.Field.height
         static let fieldRadius = T.Radius.control
         static let fieldPaddingH = T.Size.Field.paddingX
-        static let fieldLabelGap = Space.xs
         static let fieldBorder = T.Border.control
         static let fieldHalo = T.Border.openRing
-        static let busyOpacity = Opacity.disabled
-        static let recentLabelInset = Space.xxs
-        static let cardInset = Space.xxs
-        static let cardRadius = T.Radius.card
-        static let rowPaddingV = Space.s
-        static let hairline = T.Border.hairline
-        static let rowRadius = T.Radius.menuRow
-        static let rowPaddingH = Space.m
-        static let listGap = Space.xxxs
-        static let problemGap = Space.s
+        static let fieldLabelGap = Space.xxs
         /// Two fields side by side (latitude and longitude).
-        static let fieldPairGap = Space.m
+        static let fieldPairGap = Space.s
+        static let busyOpacity = Opacity.disabled
+        /// The problem's line keeps its room under the field, so nothing moves when it shows.
+        static let problemGap = Space.xxs
+        static let problemButtonsGap = Space.s
+        static let problemLines = 2
+        static let listLabelInset = Space.xxs
+        static let listLabelGap = Space.xxs
+        static let listInset = Space.xxs
+        static let listRadius = T.Radius.menu
+        static let listGap = Space.xxxs
+        static let rowRadius = T.Radius.sm
+        static let rowPaddingH = Space.s
+        static let rowPaddingV = Space.xs
+        /// A file's name wraps to at most this many lines.
+        static let fileNameLines = 2
+        static let fileInset = Space.m
+        static let fileGap = Space.s
+
+        /// In: a short rise and a fade. Out: a quicker fade. Reduce Motion only fades.
+        static let rise = T.Motion.Distance.revealOffset
+        static var enter: Animation { T.Motion.Spring.toggle.animation }
+        static var leave: Animation { .easeOut(duration: T.Motion.Duration.hover) }
+        static let fadeDuration = T.Motion.Duration.fade
+        static var fade: Animation { .easeOut(duration: fadeDuration) }
+        /// More, which the dim can't cover, fades to this with it.
+        static let moreOpacity = Opacity.disabled
+        /// A Return or a click sooner than this was meant for what was there before the card.
+        static let arrival = T.Motion.Duration.reveal
     }
 
     /// Settings' ⓘ popover (board 14).
@@ -798,21 +831,20 @@ extension Theme {
 }
 
 extension Theme.Typeface {
-    static let sheetTitle = T.TypeScale.sectionTitle.font
-    static let sheetBody = T.TypeScale.body.font
-    static let sheetLabel = T.TypeScale.groupLabel.font
+    static let dialogTitle = T.TypeScale.sectionTitle.font
+    static let dialogField = T.TypeScale.body.font
+    static let dialogLabel = T.TypeScale.groupLabel.font
     @MainActor static let toolChip = Font(Theme.Tools.chipFont)
     static let toolCard = T.TypeScale.caption.font.monospacedDigit()
     static let modePill = T.TypeScale.calloutMedium.font
     static let modePillButton = T.TypeScale.callout.font
     static let menuShortcut = T.TypeScale.callout.font
     static let menuHeader = T.TypeScale.groupLabel.font
-    static let sheetRecent = T.TypeScale.callout.font
+    static let dialogLine = T.TypeScale.callout.font
     /// A recent link on Open link (board 8): links are code, so `callout` in the mono face.
-    static let sheetRecentLink = ThemeType(
+    static let dialogLink = ThemeType(
         size: T.TypeScale.callout.size, weight: T.TypeScale.callout.weight, family: .mono
     ).font
-    static let sheetSecondary = T.TypeScale.bodyMedium.font
     static let notice = T.TypeScale.calloutMedium.font
 }
 
@@ -863,12 +895,11 @@ extension Theme.Palette {
     static let toolSurface = T.App.Pane.Colour.toolChip.nsColor
     static let toolHairline = T.App.Pane.Colour.toolChipEdge.nsColor
     static let toolText = T.App.Pane.Colour.toolChipText.nsColor
-    /// Sheet surfaces (design guide roles): the sheet itself, fields on it, secondary buttons.
-    static let sheetSurface = T.Colour.Role.surfaceBaseSolid.nsColor
-    static let fieldSurface = T.Colour.Role.surfaceRaised.nsColor
-    static let secondaryAction = T.Colour.Role.actionSecondary.nsColor
-    /// The Recent list's card on a sheet: recessed in light, raised in dark.
-    static let sheetCard = T.Colour.Role.surfaceCard.nsColor
+    /// Fields on a card: recessed in light, the darker ground in dark, where the card itself is
+    /// the raised ink.
+    static let dialogField = split(light: T.Colour.Role.surfaceRaised, dark: T.Colour.Role.surfaceBaseSolid)
+    /// The Recent list and the recording's row on a card.
+    static let dialogList = T.Colour.Role.surfaceCard.nsColor
     /// A field's focus ring (moss) and its halo; red when the field's value was refused.
     static let fieldFocus = T.Colour.Role.focusRing.nsColor
     static let fieldFocusHalo = T.Colour.Role.openRing.nsColor

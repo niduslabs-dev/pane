@@ -40,6 +40,14 @@ extension DeviceCommand {
         default: false
         }
     }
+
+    /// Does nothing while a card is open: it acts on the device or opens something over the card.
+    var waitsForCard: Bool {
+        switch self {
+        case .settings, .showEmulatorsInFinder: false
+        default: true
+        }
+    }
 }
 
 /// Carries a `DeviceCommand` on a menu item.
@@ -127,8 +135,8 @@ enum DeviceMenu {
     static func emulatorItems(target: AnyObject, action: Selector) -> [NSMenuItem] {
         [
             item(switchEmulatorTitle, .showSwitcher, key: "e", target: target, action: action),
-            item("Restart Emulator", .restart, target: target, action: action),
-            item("Shut Down Emulator", .shutDown, target: target, action: action),
+            item("Restart Emulator…", .restart, target: target, action: action),
+            item("Shut Down Emulator…", .shutDown, target: target, action: action),
         ]
     }
 
@@ -193,8 +201,8 @@ enum DeviceMenu {
                 current: hasLocation),
             .divider("d3"),
         ] + foldGroup + [
-            action("restart", "Restart emulator", .restart, enabled: model.emulator != nil),
-            action("shutdown", "Shut down emulator", .shutDown, enabled: model.emulator != nil),
+            action("restart", "Restart emulator…", .restart, enabled: model.emulator != nil),
+            action("shutdown", "Shut down emulator…", .shutDown, enabled: model.emulator != nil),
             action("settings", "Settings…", .settings, shortcut: "⌘,", enabled: true),
         ]
     }
@@ -305,6 +313,11 @@ enum DeviceMenu {
             if command.isFoldGroup { item.isHidden = true }
             return false
         }
+        let allowed = validate(item, command: command, model: model)
+        return allowed && (model.card == nil || !command.waitsForCard)
+    }
+
+    private static func validate(_ item: NSMenuItem, command: DeviceCommand, model: PaneModel) -> Bool {
         let live = model.status == .live
         switch command {
         case .fold, .posture:

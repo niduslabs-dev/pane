@@ -112,7 +112,7 @@ final class PaneModel {
     private(set) var avds: [AvdInfo] = []
     /// Why the last Start didn't work, shown under the Start button.
     private(set) var startProblem: StartProblem? {
-        didSet { if startProblem != oldValue { startProblemChanged(from: oldValue) } }
+        didSet { if startProblem != oldValue { startProblemChanged() } }
     }
     /// The AVD's emulator already runs out of Pane's reach: Restart emulator takes Start's place.
     var isBlocked: Bool { status == .noEmulator && startProblem?.occupant != nil }
@@ -190,14 +190,21 @@ final class PaneModel {
     /// The menu panel open over the window (More, the emulator switcher or the emulators
     /// menu); nil when none is.
     var menu: PaneMenu?
+    /// The card open in the window (Shut down, Open link and the others); nil when none is. While
+    /// it is, nothing reaches the device.
+    private(set) var card: PaneCard? {
+        didSet { if (card == nil) != (oldValue == nil) { onCardChange(card != nil) } }
+    }
+    /// A card opened (true) or closed (set by the window).
+    @ObservationIgnored var onCardChange: (Bool) -> Void = { _ in }
+    /// Whether the click under way brought the window forward (set by the window).
+    @ObservationIgnored var clickActivates = false
     /// Opens or closes More's menu (set by the window).
     @ObservationIgnored var onShowMore: () -> Void = {}
     /// Opens the emulators menu under a point in the window (set by the window).
     @ObservationIgnored var onShowEmulators: (CGPoint) -> Void = { _ in }
     /// Asks before restarting an emulator Pane can't reach (set by the window).
     @ObservationIgnored var onRestartBlocked: () -> Void = {}
-    /// The connection ended: the window closes any sheet that was about the device.
-    @ObservationIgnored var onDeviceGone: () -> Void = {}
     /// Runs a menu command in this window (set by the window).
     @ObservationIgnored var onCommand: (DeviceCommand) -> Void = { _ in }
     /// Opens the emulator switcher under the title (set by the window).
@@ -231,8 +238,8 @@ final class PaneModel {
     /// The launch waiting for its PID from the helper, so Stop pressed in that moment can still
     /// stop it once the PID arrives.
     @ObservationIgnored private var pendingLaunch: PendingLaunch?
-    /// The emulators Pane started (any window), by the PID each registered with. Pane only
-    /// ever stops these without asking.
+    /// The emulators Pane started (any window), by the PID each registered with: the ones Stop
+    /// may stop while they boot.
     private static var ownedEmulatorPIDs: Set<Int32> = []
     /// The latest emulator Pane launched for each AVD (any window), so one that registers after
     /// its window moved on is still known as Pane's.
@@ -296,7 +303,7 @@ final class PaneModel {
         avds.first { $0.name == selectedAVDName } ?? avds.first { !isShownElsewhere($0.name) } ?? avds.first
     }
 
-    /// True when the emulator on screen is one Pane started, so it may restart it unasked.
+    /// True when the emulator on screen is one Pane started, so Stop may stop it.
     var ownsEmulator: Bool {
         guard let emulator else { return false }
         return Self.ownedEmulatorPIDs.contains(emulator.pid)
@@ -716,16 +723,14 @@ final class PaneModel {
         if let sentence = startProblem?.sentence { StatusAnnouncer.announce(sentence) }
     }
 
-    /// Follows the emulator that blocks Start: when it ends, Start is back. A sheet asking to
-    /// restart it closes once there is nothing left to ask.
-    private func startProblemChanged(from old: StartProblem?) {
+    /// Follows the emulator that blocks Start: when it ends, Start is back.
+    private func startProblemChanged() {
         occupantWatcher = startProblem?.occupant.map { process in
             ProcessExitWatcher(process: process) { [weak self] in
                 self?.log.info("The emulator that blocked Start has ended")
                 self?.startProblem = nil
             }
         }
-        if old?.occupant != nil, startProblem?.occupant == nil { onDeviceGone() }
     }
 
     /// Restart emulator on an emulator Pane can't reach, which it may not have started. Callers
@@ -908,7 +913,7 @@ final class PaneModel {
         return { _ = try? await adb.run(["emu", "kill"], timeout: Theme.Timing.stopGracePeriod) }
     }
 
-    /// Restarts the emulator on screen. Callers confirm first unless `ownsEmulator`.
+    /// Restarts the emulator on screen. Callers confirm first, always.
     func restartEmulator() {
         guard let current = emulator else { return }
         log.info("Restart chosen")
@@ -933,8 +938,8 @@ final class PaneModel {
         }
     }
 
-    /// Shuts the emulator on screen down and shows Start. Callers confirm first unless
-    /// `ownsEmulator`.
+    /// Shuts the emulator on screen down and shows Start. Callers confirm first,
+    /// always.
     func shutDownEmulator() {
         guard let current = emulator else { return }
         log.info("Shutting down \(current.avdName, privacy: .public), PID \(current.pid)")
@@ -995,6 +1000,46 @@ final class PaneModel {
     // MARK: Menu panels
 
     func closeMenu() { menu = nil }
+
+    // MARK: The card
+
+    /// What the window shows now, to compare with what the open card is about.
+    var cardSubject: CardSubject {
+        CardSubject(avdName: shownAVDName, pid: emulator?.pid, occupant: startProblem?.occupant)
+    }
+
+    /// Opens a card and lets go of the device. Ignored while another card is open.
+    func openCard(_ new: PaneCard) {
+        guard card == nil else { return }
+        releaseAll()
+        menu = nil
+        _ = drop.dragChanged(files: nil, context: dropContext)
+        isTitleFocused = false
+        card = new
+        pointerMoved(to: nil)
+        StatusAnnouncer.announce([new.title, new.line].compactMap { $0 }.joined(separator: " "))
+    }
+
+    /// Closes the card without doing anything.
+    func cancelCard() { card = nil }
+
+    /// Runs the card's action, if the window still shows what the card names.
+    func confirmCard() {
+        guard let card, card.canConfirm, card.hasArrived() else { return }
+        guard card.subject.isShown(by: cardSubject) else {
+            cancelCard()
+            return
+        }
+        if card.closesOnConfirm { self.card = nil }
+        card.onConfirm(card)
+    }
+
+    /// A click outside the card cancels it, but not the second half of the double click that
+    /// opened it, nor the click that only brings the window forward.
+    func dimClicked(_ clicked: PaneCard) {
+        guard card === clicked, clicked.hasArrived(), !clickActivates else { return }
+        cancelCard()
+    }
 
     /// A row was chosen: the menu closes and the window runs its command.
     func choose(_ command: DeviceCommand) {
@@ -1681,7 +1726,6 @@ final class PaneModel {
         stopRecording()
         tools.deactivate()
         menu = nil
-        onDeviceGone()
         deviceAppearance = nil
         deviceTextSize = nil
         clipboardTask?.cancel()
@@ -1717,7 +1761,7 @@ final class PaneModel {
     // MARK: Input
 
     /// Clicks reach the device once the window and the screen have settled in their shape.
-    private var acceptsInput: Bool { reshape.acceptsInput && morphLayout == nil }
+    private var acceptsInput: Bool { card == nil && reshape.acceptsInput && morphLayout == nil }
 
     private var mapping: ScreenMapping {
         ScreenMapping(
@@ -1796,6 +1840,8 @@ final class PaneModel {
         // ⇧⌘F reaches the window only when the menu bar didn't take it (no foldable here):
         // nothing happens, with no beep, and it never goes to the device.
         if DeviceMenu.isFoldShortcut(keyCode: Int(event.keyCode), modifiers: event.modifierFlags) { return true }
+        // The card has the keys (`PaneWindow.sendEvent`); one that still lands here goes nowhere.
+        if card != nil { return !event.modifierFlags.contains(.command) }
         if let menu {
             // An open menu takes the keys: arrows, Return, Esc and letters. None reach the device.
             let command = event.modifierFlags.contains(.command)
@@ -1874,12 +1920,14 @@ final class PaneModel {
     /// Files are being dragged over the window (nil: they left). True when a drop would be
     /// taken; the drag card shows either way.
     func dragChanged(files: [URL]?) -> Bool {
-        drop.dragChanged(files: files, context: dropContext)
+        guard card == nil else { return false }
+        return drop.dragChanged(files: files, context: dropContext)
     }
 
     /// Files dropped on the window: installs the apps and copies the rest (`DropModel`).
     func drop(files: [URL]) -> Bool {
-        drop.drop(files: files, context: dropContext)
+        guard card == nil else { return false }
+        return drop.drop(files: files, context: dropContext)
     }
 
     // MARK: Clipboard
@@ -1996,6 +2044,8 @@ final class PaneModel {
                 let count = Self.pasteboard.changeCount
                 guard count != self.pasteboardChangeCount else { continue }
                 self.pasteboardChangeCount = count
+                // Text copied in a card's field is the card's.
+                guard self.card == nil else { continue }
                 guard let connection = self.connection, self.status == .live else { continue }
                 let action = self.clipboardSync.macChanged(
                     to: Self.pasteboard.string(forType: .string), isKey: self.isKey,
@@ -2016,7 +2066,7 @@ final class PaneModel {
     /// Command-V in the window: the Mac's text goes to the device (when sharing is on), then
     /// Android's paste shortcut is pressed.
     func paste() {
-        guard let connection, status == .live else { return }
+        guard let connection, status == .live, card == nil else { return }
         let action = clipboardSync.pasteRequested(
             macText: Self.pasteboard.string(forType: .string), isEnabled: sharesClipboard)
         Task { [weak self] in
@@ -2050,6 +2100,7 @@ final class PaneModel {
 
     /// The pointer moved over the window (window coordinates, y down), or left it (nil).
     func pointerMoved(to point: CGPoint?) {
+        let point = card == nil ? point : nil
         let overTitle = point.map(switcherHitFrame.contains) ?? false
         if overTitle != pointerOverTitle { pointerOverTitle = overTitle }
         if tools.isActive {
