@@ -125,10 +125,10 @@ Other keys go to the emulator while Pane's window is in front.
 Pane is signed with a Developer ID and notarized by Apple.
 
 > [!TIP]
-> Use emulator 37.3.9 or later (the beta channel). Emulator 37.2.13, the current stable build, can crash while anything streams its screen, Pane and Android Studio included. To install the beta:
+> Use emulator 37.3.9 or later. Emulator 37.2.13 can crash while anything streams its screen, Pane and Android Studio included. To update:
 >
 > ```sh
-> sdkmanager --sdk_root="$HOME/Library/Android/sdk" --channel=1 emulator
+> sdkmanager --sdk_root="$HOME/Library/Android/sdk" emulator
 > ```
 
 ### Show all emulators in Pane
