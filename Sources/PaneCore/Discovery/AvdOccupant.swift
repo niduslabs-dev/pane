@@ -34,9 +34,10 @@ public enum AvdOccupant {
         return nil
     }
 
-    /// The lock file's PID ("39003 ", with a space after it).
+    /// The lock file's PID. The emulator ends it with a zero byte ("39003\0").
     static func pid(fromLock text: String) -> Int32? {
-        guard let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return nil }
+        let padding = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))
+        guard let pid = Int32(text.trimmingCharacters(in: padding)), pid > 1 else { return nil }
         return pid
     }
 

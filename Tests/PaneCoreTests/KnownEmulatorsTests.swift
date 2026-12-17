@@ -59,6 +59,23 @@ import Testing
         #expect(known.running(registered: []) { self.process($0) }.all.isEmpty)
     }
 
+    @Test func aSilentOneIsNotListedUntilItAnswersOrRegisters() {
+        var known = KnownEmulators()
+        known.connected(emulator(1, "a"), process: process(1))
+        known.stoppedAnswering(pid: 1)
+        #expect(known.running(registered: []) { self.process($0) }.all.isEmpty)
+        #expect(known.silent(pid: 1) { self.process($0) } == emulator(1, "a"))
+        #expect(known.silent(pid: 1) { _ in nil } == nil)
+
+        known.answered(pid: 1)
+        #expect(known.running(registered: []) { self.process($0) }.avdNames == ["a"])
+        #expect(known.silent(pid: 1) { self.process($0) } == nil)
+
+        known.stoppedAnswering(pid: 1)
+        #expect(known.running(registered: [emulator(1, "a")]) { self.process($0) }.isRegistered(pid: 1))
+        #expect(known.running(registered: []) { self.process($0) }.avdNames == ["a"])
+    }
+
     @Test func aRegisteredEmulatorComesBeforeAnUnregisteredOneOfTheSameAVD() {
         let list = EmulatorList(registered: [emulator(9, "a")], unregistered: [emulator(1, "a")])
         #expect(list.first(named: "a")?.pid == 9)
@@ -187,6 +204,31 @@ import Testing
         try write("pid_3.ini")
         try await Task.sleep(for: .milliseconds(200))
         #expect(changes.take() == 0)
+    }
+
+    /// Its file is made first and filled later, which the folder doesn't say.
+    @Test(arguments: [true, false]) func noticesARegistrationWrittenAfterItsFile(isThereAtStart: Bool) async throws {
+        defer { try? files.removeItem(at: root) }
+        try makeFolder()
+        let name = "pid_\(getpid()).ini"
+        let changes = Changes()
+        if isThereAtStart { try write(name) }
+        let watcher = RegistrationWatcher(directory: folder) { changes.add() }
+        watcher.start()
+        if !isThereAtStart { try write(name) }
+        #expect(await changes.next())
+        #expect(EmulatorDiscovery.hasUnfinishedRegistration(in: folder))
+        let file = try FileHandle(forWritingTo: folder.appending(path: name))
+        try file.write(contentsOf: Data("grpc.port=8554\ngrpc.token=t\navd.name=a\n".utf8))
+        try file.close()
+        _ = changes.take()
+        #expect(await changes.next())
+        #expect(!EmulatorDiscovery.hasUnfinishedRegistration(in: folder))
+        // Then it is left alone.
+        await changes.settle()
+        try await Task.sleep(for: .seconds(1))
+        #expect(changes.take() == 0)
+        watcher.stop()
     }
 
     @Test func noticesAFolderThatWasNeverThere() async throws {

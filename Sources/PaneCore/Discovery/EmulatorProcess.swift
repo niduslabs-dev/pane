@@ -26,6 +26,30 @@ public struct EmulatorProcess: Sendable, Hashable {
         let start = info.kp_proc.p_starttime
         self.init(pid: pid, startSeconds: start.tv_sec, startMicroseconds: start.tv_usec)
     }
+
+    /// Whether this very process still runs, not just one with its PID.
+    public var isRunning: Bool { EmulatorProcess(pid: pid) == self }
+
+    /// The TCP ports it listens on.
+    public var listeningPorts: Set<Int> {
+        let entrySize = MemoryLayout<proc_fdinfo>.stride
+        let needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard needed > 0 else { return [] }
+        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed) / entrySize)
+        let filled = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, Int32(files.count * entrySize))
+        guard filled > 0 else { return [] }
+        var ports: Set<Int> = []
+        for file in files.prefix(Int(filled) / entrySize) where file.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+            var info = socket_fdinfo()
+            let size = Int32(MemoryLayout<socket_fdinfo>.stride)
+            guard proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size,
+                info.psi.soi_kind == SOCKINFO_TCP, info.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN
+            else { continue }
+            let port = UInt16(truncatingIfNeeded: info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport)
+            ports.insert(Int(UInt16(bigEndian: port)))
+        }
+        return ports
+    }
 }
 
 /// Calls back once, on the main queue, when a process exits, or straight away when it already has.

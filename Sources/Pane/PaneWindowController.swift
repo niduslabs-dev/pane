@@ -444,11 +444,11 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
 
     /// The same for an emulator Pane can't reach.
     private func restartBlocked() {
-        guard model.isBlocked, let avd = model.shownAVDName else { return }
+        guard let occupant = model.startProblem?.occupant, model.isBlocked else { return }
         open(
             PaneCard(
-                title: "Restart \(avd)?", line: Self.appsWillClose, action: "Restart",
-                subject: CardSubject(avdName: avd, occupant: model.cardSubject.occupant),
+                title: "Restart \(occupant.avdName)?", line: Self.appsWillClose, action: "Restart",
+                subject: CardSubject(avdName: occupant.avdName, occupant: occupant.process),
                 onConfirm: { [weak self] _ in self?.model.restartBlockedEmulator() }))
     }
 

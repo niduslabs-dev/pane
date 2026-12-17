@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finding a running emulator's adb serial by its AVD, when no registration file says its port.
+/// Finding a running emulator's adb serial by its process, when no registration file says its port.
 extension Adb {
     /// The emulators in `adb devices`' output.
     static func emulatorSerials(fromDevices output: String) -> [String] {
@@ -19,19 +19,23 @@ extension Adb {
         return lines[0]
     }
 
-    /// adb for the emulator that says it runs `avdName`. Nil when none does, or when more than
-    /// one does and it can't be told which is meant.
-    public static func running(avdName: String, executable: URL, timeout: Duration) async -> Adb? {
+    /// adb for the emulator that `process` runs. Nil unless adb lists a console port this very
+    /// process listens on, and the emulator behind it says it runs `avdName`: a name alone isn't
+    /// proof, since two emulators can share one.
+    public static func console(
+        of process: EmulatorProcess, avdName: String, executable: URL, timeout: Duration
+    ) async -> Adb? {
         guard let devices = try? await runProcess(executable, ["devices"], timeout: timeout), devices.status == 0
         else { return nil }
-        var matches: [Adb] = []
-        for serial in emulatorSerials(fromDevices: String(decoding: devices.data, as: UTF8.self)) {
+        let own = Set(process.listeningPorts.compactMap(serial(consolePort:)))
+        for serial in emulatorSerials(fromDevices: String(decoding: devices.data, as: UTF8.self))
+        where own.contains(serial) {
             let adb = Adb(executable: executable, serial: serial)
             guard let answer = try? await adb.run(["emu", "avd", "name"], timeout: timeout), answer.status == 0,
                 Self.avdName(fromConsole: answer.text) == avdName
             else { continue }
-            matches.append(adb)
+            return adb
         }
-        return matches.count == 1 ? matches[0] : nil
+        return nil
     }
 }

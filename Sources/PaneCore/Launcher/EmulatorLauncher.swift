@@ -217,20 +217,18 @@ public enum EmulatorLauncher {
     }
 
     /// Stops a process: first `askToQuit` (for an emulator, `adb emu kill`, which saves its
-    /// snapshot on the way out), waiting up to `gracePeriod`; then SIGTERM and, if it is still
+    /// snapshot on the way out), waiting up to `gracePeriod` unless it says it asked nothing; then SIGTERM and, if it is still
     /// alive after another `gracePeriod`, SIGKILL. Returns once it is gone or the waits have passed.
     /// `isAlive` is asked right before each signal, so it can also say the PID is another process now.
     public static func stop(
         pid: Int32, gracePeriod: Duration, killWait: Duration, pollInterval: Duration,
         isAlive: @Sendable (Int32) -> Bool = EmulatorDiscovery.processIsAlive,
-        askToQuit: (@Sendable () async -> Void)? = nil
+        askToQuit: (@Sendable () async -> Bool)? = nil
     ) async -> Bool {
         guard pid > 0, isAlive(pid) else { return true }
         if let askToQuit {
-            await askToQuit()
-            if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval, isAlive: isAlive) {
-                return true
-            }
+            let limit = await askToQuit() ? gracePeriod : .zero
+            if await waitForExit(pid: pid, within: limit, pollInterval: pollInterval, isAlive: isAlive) { return true }
         }
         kill(pid, SIGTERM)
         if await waitForExit(pid: pid, within: gracePeriod, pollInterval: pollInterval, isAlive: isAlive) {

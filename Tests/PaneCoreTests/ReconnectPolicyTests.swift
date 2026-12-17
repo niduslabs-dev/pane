@@ -14,4 +14,18 @@ import Testing
         #expect(policy.delay(beforeAttempt: 6) == nil)
         #expect(policy.delay(beforeAttempt: 0) == nil)
     }
+
+    @Test func aRegisteredEmulatorGetsEveryTryThenTheCard() {
+        let steps = (0...5).map { policy.step(failedReconnects: $0, isRegistered: true) }
+        #expect(
+            steps == [
+                .retry(after: .milliseconds(500)), .retry(after: .seconds(1)), .retry(after: .seconds(2)),
+                .retry(after: .seconds(4)), .retry(after: .seconds(4)), .giveUp,
+            ])
+    }
+
+    @Test func anUnregisteredOneIsLetGoAfterTwoFailedReconnects() {
+        let steps = (0...2).map { policy.step(failedReconnects: $0, isRegistered: false) }
+        #expect(steps == [.retry(after: .milliseconds(500)), .retry(after: .seconds(1)), .letGo])
+    }
 }

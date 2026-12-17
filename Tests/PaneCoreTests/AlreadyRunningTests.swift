@@ -24,7 +24,8 @@ import Testing
     }
 
     @Test(arguments: [
-        ("39003 ", Int32(39003)), ("39003\n", 39003), ("39003", 39003), ("", nil), (" ", nil), ("abc", nil),
+        ("39003\0", Int32(39003)), ("39003 ", 39003), ("39003\n", 39003), ("39003\0\0\n", 39003), ("39003", 39003),
+        ("\0", nil), ("39\u{0}003", nil), ("", nil), (" ", nil), ("abc", nil),
         ("0", nil), ("1", nil), ("-5", nil), ("12 34", nil), ("99999999999", nil),
     ])
     func theLockHoldsOnePID(text: String, pid: Int32?) {
@@ -67,7 +68,7 @@ import Testing
             AvdOccupant.find(avdName: avd, directory: folder, isEmulator: { _ in isEmulator })?.pid
         }
         #expect(find("pane_test_avd") == nil)
-        try writeLock("\(pid) ")
+        try writeLock("\(pid)\0")
         #expect(find("pane_test_avd") == pid)
         #expect(find("another_avd") == nil)
         #expect(find("pane_test_avd", isEmulator: false) == nil)
@@ -100,8 +101,10 @@ import Testing
 
     @Test func onlyARunningEmulatorTakesStartsPlace() {
         let process = EmulatorProcess(pid: 7, startSeconds: 1, startMicroseconds: 0)
-        #expect(StartProblem.alreadyRunning(process).occupant == process)
-        #expect(StartProblem.alreadyRunning(process).sentence == "It's already running, but Pane can't connect to it.")
+        let blocked = StartProblem.alreadyRunning(avdName: "a", process: process)
+        #expect(blocked.occupant?.process == process)
+        #expect(blocked.occupant?.avdName == "a")
+        #expect(blocked.sentence == "It's already running, but Pane can't connect to it.")
         #expect(StartProblem.failed("No.").occupant == nil)
         #expect(StartProblem.failed("No.").sentence == "No.")
     }
@@ -127,25 +130,63 @@ import Testing
         #expect(Adb.avdName(fromConsole: "") == nil)
     }
 
-    @Test func picksTheOneEmulatorThatSaysItRunsTheAVD() async throws {
+    /// A process that listens on a free port, as an emulator does on its console port.
+    private func listener() throws -> (process: Process, port: Int) {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/perl")
+        process.arguments = [
+            "-MIO::Socket::INET", "-e",
+            "$|=1; $s=IO::Socket::INET->new(Listen=>1,LocalAddr=>'127.0.0.1') or die; print $s->sockport,\"\\n\"; sleep 30",
+        ]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+        return (process, try #require(Int(text.trimmingCharacters(in: .whitespacesAndNewlines))))
+    }
+
+    @Test func asksOnlyTheConsoleThatProcessListensOn() async throws {
         defer { try? files.removeItem(at: folder) }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        let script = folder.appending(path: "adb")
-        try Data(
-            """
-            #!/bin/sh
-            [ "$1" = devices ] && printf 'List of devices attached\\nemulator-1001\\tdevice\\nemulator-1003\\tdevice\\nemulator-1005\\tdevice\\n' && exit 0
-            case $2 in emulator-1001) echo one ;; *) echo two ;; esac
-            echo OK
-
-            """.utf8
-        ).write(to: script)
-        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        func serial(_ avd: String) async -> String? {
-            await Adb.running(avdName: avd, executable: script, timeout: .seconds(5))?.serial
+        let (own, port) = try listener()
+        let (other, otherPort) = try listener()
+        defer {
+            own.terminate()
+            other.terminate()
         }
-        #expect(await serial("one") == "emulator-1001")
-        #expect(await serial("two") == nil)
-        #expect(await serial("three") == nil)
+        let process = try #require(EmulatorProcess(pid: own.processIdentifier))
+        #expect(process.listeningPorts == [port])
+
+        // adb lists both, and both say they run the same AVD.
+        func console(answering name: String, listed: [Int]) async throws -> String? {
+            let script = folder.appending(path: "adb")
+            let devices = listed.map { "emulator-\($0)\\tdevice\\n" }.joined()
+            try Data(
+                """
+                #!/bin/sh
+                [ "$1" = devices ] && printf 'List of devices attached\\n\(devices)' && exit 0
+                printf '\(name)\\r\\nOK\\r\\n'
+
+                """.utf8
+            ).write(to: script)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+            return await Adb.console(of: process, avdName: "a", executable: script, timeout: .seconds(5))?.serial
+        }
+        #expect(try await console(answering: "a", listed: [otherPort, port]) == "emulator-\(port)")
+        #expect(try await console(answering: "a", listed: [otherPort]) == nil)
+        #expect(try await console(answering: "b", listed: [port]) == nil)
+        #expect(try await console(answering: "a", listed: []) == nil)
+    }
+
+    @Test(arguments: [(false, 0.0...1.0), (true, 0.5...3.0)])
+    func waitsForAQuitOnlyWhenOneWasAsked(asked: Bool, seconds: ClosedRange<Double>) async throws {
+        let process = try standIn(avd: "pane_test_avd")
+        let took = await ContinuousClock().measure {
+            _ = await EmulatorLauncher.stop(
+                pid: process.processIdentifier, gracePeriod: .milliseconds(500), killWait: .seconds(1),
+                pollInterval: .milliseconds(10), askToQuit: { asked })
+        }
+        #expect(seconds.contains(took / .seconds(1)))
+        process.terminate()
     }
 }
