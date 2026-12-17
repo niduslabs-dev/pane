@@ -9,12 +9,9 @@ section up to the running version.
 ## 1.4.0
 
 - Dialogs are now a small card inside Pane's window
-- Shut Down and Restart always ask first
-
-## 1.3.1
-
 - Pane stays connected when a cleanup tool clears the Mac's caches
 - Start says when the emulator is already running, and offers to restart it
+- Shut Down and Restart always ask first
 
 ## 1.3.0
 
