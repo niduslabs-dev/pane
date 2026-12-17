@@ -894,8 +894,8 @@ extension Theme {
         static let bootPoll: Duration = .seconds(1)
         /// A `getStatus` that takes longer than this counts as a failure.
         static let statusTimeout: Duration = .seconds(3)
-        /// How often to look for the registration file while a started emulator comes up (the
-        /// folder may not exist yet, so the watcher alone can't be relied on).
+        /// While a started emulator comes up, how often to look for its registration file and
+        /// check that it still runs.
         static let startPoll: Duration = .seconds(1)
         /// A start that hasn't answered by then says so and offers Stop (board 4).
         static let slowStart: Duration = .seconds(30)

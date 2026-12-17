@@ -191,7 +191,8 @@ Flip and fold-out reshapes follow board 27, unverified.
 ### Discovery
 
 - Each running emulator writes `~/Library/Caches/TemporaryItems/avd/running/pid_<pid>.ini` with `grpc.port` and `grpc.token`.
-- Pane watches that folder (FSEvents, no polling) and authenticates with `authorization: Bearer <token>`.
+- Pane watches that folder (kqueue, no polling) and authenticates with `authorization: Bearer <token>`.
+- The file says how to reach an emulator, not that it runs. Cleanup tools clear `~/Library/Caches`, so Pane stays connected until the emulator's process ends.
 - gRPC is on by default since emulator 37.2.13.
 
 ### Frames

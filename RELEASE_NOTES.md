@@ -6,6 +6,10 @@ them short, one change per line, with no full stop at the end. Add a `## X.Y.Z` 
 before tagging `vX.Y.Z`. Pane also bundles this file: Settings' What's new lists every
 section up to the running version.
 
+## 1.3.1
+
+- Pane stays connected when a cleanup tool clears the Mac's caches
+
 ## 1.3.0
 
 - With no emulator running, Pane is a small window with your device and Start

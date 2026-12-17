@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var avdForNewWindow: String? {
         roster.avdForNewWindow(
             avds: AvdCatalog.list(in: PaneModel.avdHome).map(\.name),
-            running: EmulatorDiscovery.runningEmulators(in: PaneModel.registrationFolder).map(\.avdName))
+            running: PaneModel.runningEmulators().avdNames)
     }
 
     /// `pane://attach?avd=<name>` from the emulator wrapper: show that AVD, in its own window

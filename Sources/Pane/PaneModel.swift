@@ -35,7 +35,9 @@ final class PaneModel {
     /// The AVD being shut down was asked for again from outside: once it has gone, the window
     /// waits for it to start instead of showing Start.
     @ObservationIgnored private var attachesAfterStopping = false
-    private(set) var emulator: RunningEmulator?
+    private(set) var emulator: RunningEmulator? {
+        didSet { if emulator?.pid != oldValue?.pid { watchForExit() } }
+    }
     private(set) var profile = DeviceProfile()
     private(set) var layout = DeviceFrameLayout(spec: Theme.Frame.spec, deviceSize: Theme.Frame.fallbackDeviceSize)
     /// The frame button the pointer is near, which slides out.
@@ -206,6 +208,11 @@ final class PaneModel {
     @ObservationIgnored private var bootTask: Task<Void, Never>?
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var watcher: RegistrationWatcher?
+    /// Says when the process of the emulator on screen ends.
+    @ObservationIgnored private var exitWatcher: ProcessExitWatcher?
+    /// Every emulator a window has connected to and that still runs, so one is still known when
+    /// its registration file is deleted under it.
+    private static var knownEmulators = KnownEmulators()
     @ObservationIgnored private var pressedAt: DevicePoint?
     @ObservationIgnored private var scroll = ScrollGesture()
     @ObservationIgnored private var wheelReleaseTask: Task<Void, Never>?
@@ -396,7 +403,7 @@ final class PaneModel {
 
     func reloadAVDs() {
         avds = AvdCatalog.list(in: Self.avdHome)
-        runningAVDNames = Set(EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).map(\.avdName))
+        runningAVDNames = Set(Self.runningEmulators().avdNames)
         if status == .noEmulator, let avd = selectedAVD { setProfile(avd.profile, avd: avd.name) }
     }
 
@@ -425,6 +432,11 @@ final class PaneModel {
         return EmulatorDiscovery.registrationDirectory()
     }
 
+    /// The emulators running now, registered or still known from when a window connected.
+    static func runningEmulators() -> EmulatorList {
+        knownEmulators.running(registered: EmulatorDiscovery.runningEmulators(in: registrationFolder))
+    }
+
     /// Chosen in the menu: attaches when that AVD is running, otherwise shows it with Start ready.
     func choose(_ avd: AvdInfo) {
         if isShownElsewhere(avd.name) {
@@ -440,7 +452,7 @@ final class PaneModel {
     /// Returns where it led, so an attach request can wait for one that isn't there yet.
     @discardableResult
     private func follow(_ avdName: String) -> EmulatorRoute {
-        let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first { $0.avdName == avdName }
+        let running = Self.runningEmulators().first(named: avdName)
         let shutdown = Self.pendingShutdowns[avdName]
         let launched = Self.launches[avdName].flatMap { $0.isAlive ? $0 : nil }
         let route = EmulatorRoute(
@@ -468,23 +480,31 @@ final class PaneModel {
         let watcher = RegistrationWatcher(directory: Self.registrationFolder) { [weak self] in
             Task { @MainActor in self?.refresh() }
         }
-        if watcher.start() {
-            self.watcher = watcher
-        } else {
-            log.info("No emulator registration folder yet")
+        watcher.start()
+        self.watcher = watcher
+    }
+
+    private func watchForExit() {
+        exitWatcher = emulator.flatMap { EmulatorProcess(pid: $0.pid) }.map { process in
+            ProcessExitWatcher(process: process) { [weak self] in
+                Self.knownEmulators.exited(process)
+                self?.refresh()
+            }
         }
     }
 
-    /// Re-reads the registration folder: drops a gone emulator, attaches to a new one (the
-    /// selected AVD's first, else any).
+    /// Looks at what runs now: drops an emulator whose process has ended, attaches to a new one
+    /// (the selected AVD's first, else any). A missing registration file alone drops nothing.
     func refresh() { settling { attachToRunning() } }
 
     private func attachToRunning() {
-        let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder)
-        if let current = emulator, !running.contains(where: { $0.pid == current.pid }) {
+        let running = Self.runningEmulators()
+        if let current = emulator, running.first(pid: current.pid) == nil {
             // Stopped from outside (`adb emu kill`, a crash): show Start, never relaunch it. The
             // launch that started it is forgotten, so nothing can pick it up again.
             log.info("Emulator \(current.avdName, privacy: .public) is gone; showing Start")
+            reconnectTask?.cancel()
+            reconnectAttempt = 0
             disconnect()
             Self.ownedEmulatorPIDs.remove(current.pid)
             if status != .starting {
@@ -501,10 +521,10 @@ final class PaneModel {
         let wanted = status == .starting ? launchedAVDName : selectedAVDName
         // An emulator another window shows is that window's, and one that is shutting down is
         // on its way out.
-        let free = running.filter { !isShownElsewhere($0.avdName) && Self.pendingShutdowns[$0.avdName] == nil }
-        if let next = free.first(where: { $0.avdName == wanted }) ?? (status == .starting ? nil : free.first) {
-            connect(to: next)
+        let next = running.toAttach(wanted: wanted, isStarting: status == .starting) {
+            !isShownElsewhere($0.avdName) && Self.pendingShutdowns[$0.avdName] == nil
         }
+        if let next { connect(to: next) }
     }
 
     // MARK: Starting and restarting
@@ -654,7 +674,6 @@ final class PaneModel {
             let deadline = clock.now.advanced(by: Theme.Timing.startTimeout)
             while !Task.isCancelled, clock.now < deadline {
                 guard let self, self.status == .starting else { return }
-                self.startWatcher()
                 self.refresh()
                 if let launched, !launched.isAlive, self.emulator == nil, self.status == .starting {
                     let status = launched.exitStatus.map { "status \($0)" } ?? "status unknown"
@@ -773,7 +792,7 @@ final class PaneModel {
         reloadAVDs()
         selectedAVDName = avdName
         startProblem = nil
-        let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first { $0.avdName == avdName }
+        let running = Self.runningEmulators().first(named: avdName)
         if let running, emulator?.pid == running.pid { return }
         if status == .starting, launchedAVDName == avdName { return }
         reconnectTask?.cancel()
@@ -1402,6 +1421,7 @@ final class PaneModel {
     private func connect(to emulator: RunningEmulator) {
         let wasStarting = status == .starting
         self.emulator = emulator
+        if let process = exitWatcher?.process { Self.knownEmulators.connected(emulator, process: process) }
         if let launched = Self.launches[emulator.avdName]?.pid,
             emulator.pid == launched || EmulatorLauncher.parentPID(of: emulator.pid) == launched
         {
@@ -1485,7 +1505,7 @@ final class PaneModel {
         guard failed == nil || connection === failed else { return }
         log.error("Connection failed: \(String(describing: error), privacy: .public)")
         // A gone emulator is "no emulator", not an error.
-        if let emulator, !EmulatorDiscovery.processIsAlive(emulator.pid) {
+        if let emulator, Self.runningEmulators().first(pid: emulator.pid) == nil {
             refresh()
             return
         }
@@ -1505,9 +1525,9 @@ final class PaneModel {
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard let self, !Task.isCancelled, self.status == .connecting, self.connection == nil else { return }
-            // Re-read the registration: a restarted emulator has a new port and token.
-            let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder)
-            guard let fresh = running.first(where: { $0.pid == current.pid }) else {
+            // Its registration as it is now, which may have a new port and token, else the one
+            // Pane remembers.
+            guard let fresh = Self.runningEmulators().first(pid: current.pid) else {
                 self.settling {
                     self.emulator = nil
                     self.status = .noEmulator

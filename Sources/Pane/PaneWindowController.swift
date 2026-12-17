@@ -428,7 +428,7 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
             if let fake = SwitcherFake.entries(current: model.shownAVDName) { return fake }
         #endif
         model.reloadAVDs()
-        let running = EmulatorDiscovery.runningEmulators(in: PaneModel.registrationFolder).map(\.avdName)
+        let running = PaneModel.runningEmulators().avdNames
         return SwitcherEntry.entries(
             avds: model.avds, running: running, starting: model.startingAVDs(), current: model.shownAVDName,
             shownElsewhere: Set(model.avds.map(\.name) + running).filter(model.isShownElsewhere))
