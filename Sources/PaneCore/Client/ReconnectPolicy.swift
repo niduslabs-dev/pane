@@ -21,4 +21,24 @@ public struct ReconnectPolicy: Sendable, Equatable {
         }
         return min(delay, maxDelay)
     }
+
+    /// What to do when a connection fails.
+    public enum Step: Sendable, Equatable {
+        case retry(after: Duration)
+        /// Show can't-connect.
+        case giveUp
+        /// It has no registration and doesn't answer, most likely because it is on its way out:
+        /// show Start.
+        case letGo
+    }
+
+    /// Failed reconnects in a row after which an emulator without a registration is let go.
+    static let triesWithoutRegistration = 2
+
+    /// The step after a failure. `failedReconnects` counts the reconnects that failed since the
+    /// connection last worked, so 0 is the drop itself.
+    public func step(failedReconnects: Int, isRegistered: Bool) -> Step {
+        if !isRegistered, failedReconnects >= Self.triesWithoutRegistration { return .letGo }
+        return delay(beforeAttempt: failedReconnects + 1).map(Step.retry(after:)) ?? .giveUp
+    }
 }

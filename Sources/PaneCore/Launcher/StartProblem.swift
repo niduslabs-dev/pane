@@ -1,8 +1,8 @@
 /// Why a Start didn't work, for the line under the button.
 public enum StartProblem: Sendable, Equatable {
     case failed(String)
-    /// Its emulator already runs, but Pane has no port and token to reach it with.
-    case alreadyRunning(EmulatorProcess)
+    /// `avdName` already runs as `process`, but Pane has no port and token to reach it with.
+    case alreadyRunning(avdName: String, process: EmulatorProcess)
 
     public var sentence: String {
         switch self {
@@ -11,8 +11,8 @@ public enum StartProblem: Sendable, Equatable {
         }
     }
 
-    /// The process that has to go before Start can work.
-    public var occupant: EmulatorProcess? {
-        if case .alreadyRunning(let process) = self { process } else { nil }
+    /// The emulator that has to go before Start can work.
+    public var occupant: (avdName: String, process: EmulatorProcess)? {
+        if case .alreadyRunning(let avdName, let process) = self { (avdName, process) } else { nil }
     }
 }

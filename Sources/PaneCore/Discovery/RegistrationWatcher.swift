@@ -7,13 +7,19 @@ import Foundation
 /// The folder may be missing (no emulator has run yet), and may be deleted, moved away and made
 /// again while Pane runs. So kqueue vnode sources sit on the folder and on each folder above it:
 /// while it is missing, the deepest one that exists says when the next is made.
+///
+/// The folder says when a file is made, not when its text is written, so while a live process's
+/// file can't be read it calls back again a few times.
 public final class RegistrationWatcher: @unchecked Sendable {
-    // Unchecked: `links` and `isRunning` are only touched from `queue`.
+    // Unchecked: `links`, `isRunning` and `retry` are only touched from `queue`.
     private let directory: URL
     private let queue = DispatchQueue(label: "dev.niduslabs.pane.registration-watcher")
     private var links: [Link] = []
     private var isRunning = false
     private let onChange: @Sendable () -> Void
+    private var retry: DispatchWorkItem?
+    /// When to look again at a file that isn't written yet, each counted from the look before.
+    private static let retryDelays = [50, 100, 200, 400, 800, 1600].map(DispatchTimeInterval.milliseconds)
 
     /// One watched folder: its path, which folder was there when it was opened, and its source.
     private struct Link {
@@ -52,12 +58,14 @@ public final class RegistrationWatcher: @unchecked Sendable {
             guard !isRunning else { return }
             isRunning = true
             watchPath()
+            if EmulatorDiscovery.hasUnfinishedRegistration(in: directory) { lookAgain(after: Self.retryDelays[...]) }
         }
     }
 
     public func stop() {
         queue.sync {
             isRunning = false
+            retry?.cancel()
             cancelLinks()
         }
     }
@@ -111,7 +119,7 @@ public final class RegistrationWatcher: @unchecked Sendable {
 
     private func changed(at path: String) {
         guard isRunning else { return }
-        if !rewatchIfMoved(), path == paths.last { onChange() }
+        if !rewatchIfMoved(), path == paths.last { report() }
     }
 
     /// Watches the path again when a folder on it was made, deleted or replaced. The
@@ -124,8 +132,27 @@ public final class RegistrationWatcher: @unchecked Sendable {
             && (links.count == paths.count || !Self.canOpen(paths[links.count]))
         guard !isCurrent else { return false }
         watchPath()
-        onChange()
+        report()
         return true
+    }
+
+    /// Calls back now, and again while a file isn't written yet. The look comes first, so a
+    /// file it finds whole is whole for the callback too.
+    private func report(retryDelays: ArraySlice<DispatchTimeInterval> = retryDelays[...]) {
+        let isUnfinished = EmulatorDiscovery.hasUnfinishedRegistration(in: directory)
+        onChange()
+        retry?.cancel()
+        if isUnfinished { lookAgain(after: retryDelays) }
+    }
+
+    private func lookAgain(after delays: ArraySlice<DispatchTimeInterval>) {
+        guard let delay = delays.first else { return }
+        let retry = DispatchWorkItem { [weak self] in
+            guard let self, self.isRunning else { return }
+            self.report(retryDelays: delays.dropFirst())
+        }
+        self.retry = retry
+        queue.asyncAfter(deadline: .now() + delay, execute: retry)
     }
 
     private static func canOpen(_ path: String) -> Bool {

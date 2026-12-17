@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     .compactMap(\.model.shownAVDName))
         }
         controller.model.showWindow = { [weak self] name in
+            guard !WindowPresence.isBackgroundCheck else { return }
             self?.controller(showing: name)?.window.makeKeyAndOrderFront(nil)
         }
         controller.onShownAVDChange = { [weak self] name in self?.roster.set(name, for: id) }

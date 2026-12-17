@@ -907,6 +907,8 @@ extension Theme {
         static let stopPoll: Duration = .milliseconds(200)
         /// Start on an AVD that already runs: how long its emulator gets to finish closing.
         static let occupantWait: Duration = .seconds(5)
+        /// An emulator that stopped answering is asked again this often while it still runs.
+        static let silentPoll: Duration = .seconds(2)
         /// Asking adb which emulators run, and each one its AVD's name.
         static let adbQuery: Duration = .seconds(3)
         /// Stopping a recording waits this long for a busy encoder to take its closing frame.

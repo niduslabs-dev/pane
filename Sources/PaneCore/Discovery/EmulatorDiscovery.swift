@@ -29,6 +29,20 @@ public enum EmulatorDiscovery {
         .sorted { $0.pid < $1.pid }
     }
 
+    /// Whether a live process has a registration file that can't be used, as one just made and
+    /// not yet filled.
+    public static func hasUnfinishedRegistration(
+        in directory: URL, isAlive: (Int32) -> Bool = processIsAlive
+    ) -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names.contains { name in
+            guard let pid = pid(fromFileName: name), isAlive(pid),
+                let text = try? String(contentsOf: directory.appending(path: name), encoding: .utf8)
+            else { return false }
+            return (try? parse(fileName: name, contents: text)) == nil
+        }
+    }
+
     /// The PID in a `pid_<digits>.ini` file name, or nil for any other name.
     public static func pid(fromFileName name: String) -> Int32? {
         guard name.hasPrefix("pid_"), name.hasSuffix(".ini") else { return nil }

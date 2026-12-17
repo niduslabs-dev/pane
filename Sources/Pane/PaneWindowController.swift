@@ -374,9 +374,9 @@ final class PaneWindowController: NSObject, NSWindowDelegate, NSMenuItemValidati
 
     /// Restarting an emulator Pane can't reach always asks: it can't tell who started it.
     private func restartBlocked() {
-        guard model.isBlocked, window.attachedSheet == nil else { return }
+        guard let avdName = model.blockedAVDName, window.attachedSheet == nil else { return }
         openSheet = SheetPresenter.confirm(
-            on: window, message: "Restart \(model.title)?", detail: "Restarting it closes any apps running on it.",
+            on: window, message: "Restart \(avdName)?", detail: "Restarting it closes any apps running on it.",
             action: "Restart emulator"
         ) { [weak self] in self?.model.restartBlockedEmulator() }
     }
