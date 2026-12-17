@@ -96,16 +96,30 @@ final class PaneSettings {
         defaults.set(size.map(LiveScreen.stored), forKey: Key.liveScreenSize + avd)
     }
 
-    /// Where an AVD's window last was: its top left corner in screen coordinates.
-    func windowTopLeft(for avd: String) -> CGPoint? {
-        guard let values = defaults.array(forKey: Key.windowTopLeft + avd) as? [Double], values.count == 2 else {
-            return nil
-        }
-        return CGPoint(x: values[0], y: values[1])
+    /// Where an AVD's window goes: its centre, shared by the small and the full size. A place
+    /// saved by an older version (the top left corner of a full window) is turned into the
+    /// centre of a window of `fullSize` once, and saved as that.
+    func windowSpot(for avd: String, fullSize: CGSize) -> WindowSpot? {
+        if let centre = point(forKey: Key.windowCentre + avd) { return WindowSpot(centre: centre) }
+        guard let topLeft = point(forKey: Key.windowTopLeft + avd) else { return nil }
+        let spot = WindowSpot(topLeft: topLeft, size: fullSize)
+        setWindowSpot(spot, for: avd)
+        return spot
     }
 
-    func setWindowTopLeft(_ point: CGPoint, for avd: String) {
-        defaults.set([Double(point.x), Double(point.y)], forKey: Key.windowTopLeft + avd)
+    func setWindowSpot(_ spot: WindowSpot, for avd: String) {
+        defaults.set([Double(spot.centre.x), Double(spot.centre.y)], forKey: Key.windowCentre + avd)
+        defaults.removeObject(forKey: Key.windowTopLeft + avd)
+    }
+
+    /// Whether an AVD's window has been put somewhere before.
+    func hasWindowSpot(for avd: String) -> Bool {
+        point(forKey: Key.windowCentre + avd) != nil || point(forKey: Key.windowTopLeft + avd) != nil
+    }
+
+    private func point(forKey key: String) -> CGPoint? {
+        guard let values = defaults.array(forKey: key) as? [Double], values.count == 2 else { return nil }
+        return CGPoint(x: values[0], y: values[1])
     }
 
     /// The links opened on an AVD lately, newest first.
@@ -152,6 +166,8 @@ final class PaneSettings {
         static let captureDestination = "captureDestination"
         static let captureFolderPath = "captureFolderPath"
         static let sizeMode = "sizeMode."
+        static let windowCentre = "windowCentre."
+        /// Written by versions before the small window; read once, then removed.
         static let windowTopLeft = "windowTopLeft."
         static let liveScreenSize = "liveScreenSize."
         static let recentLinks = "recentLinks."

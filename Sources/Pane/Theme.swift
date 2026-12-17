@@ -22,23 +22,66 @@ enum Theme {
         static let xxl = T.Space.xxl
     }
 
-    /// What the screen shows when there is no live picture: no emulator (canvas option A),
-    /// starting and booting, all on the dark off screen.
+    /// What shows when there is no live picture: starting and booting, in the small window or
+    /// on the device's empty screen, and no emulators set up.
     enum Screen {
         /// Between the title and its meta line.
         static let lineGap = Space.xxs
         /// Above the Start capsule (the board's 20 on top of the 4 pt line gap; off the scale on
         /// purpose, board 3).
         static let actionGap = T.App.Pane.Size.Screen.actionGap
-        /// Above "Choose another emulator" (the board's 12 on top of the line gap).
-        static let linkGap = Space.m
         static let horizontalPadding = Space.xxl
         /// Below the spinner while starting or booting.
         static let progressGap = Space.m
     }
 
-    /// The emulators menu under "Choose another emulator" (board 6): a menu panel, this far
-    /// under the link.
+    /// The small window while nothing runs (board 30): the device's picture, its name and Start,
+    /// at the size Device Hub uses. Its size and the picture's box have no tokens yet
+    /// (`docs/tokens-to-add.md`).
+    enum SmallWindow {
+        static let size = CGSize(width: 296, height: 620)
+        /// From the window's top to the picture's box.
+        static let pictureTop: CGFloat = 175
+        static let pictureBox = CGSize(width: 184, height: 200)
+        /// The device's body fits this, centred in the box, so its edge has room to breathe.
+        static let pictureFit = CGSize(width: 184, height: 192)
+        /// How far a side button stands out of the picture's body, and its corner.
+        static let buttonDepth: CGFloat = 1.5
+        static let buttonRadius: CGFloat = 1
+        static let nameGap = Screen.actionGap
+        static let metaGap = Space.xxs
+        static let actionGap = Space.xl
+        /// Above a failed start's sentence, and above "Choose another emulator".
+        static let lineGap = Space.l
+        static let horizontalPadding = Screen.horizontalPadding
+        /// The Starting… pill shows this long before the device steps aside for the spinner.
+        static let startingPill: Duration = .milliseconds(800)
+        /// Shut Down blacks the screen and shows its pill this long before the window shrinks.
+        static let shrinkDelay: Duration = .milliseconds(250)
+        /// The device and toolbar, and the small window's content, fade in and out over this.
+        static let fadeDuration = T.Motion.Duration.fade
+        static var fade: Animation { .easeOut(duration: fadeDuration) }
+        /// The Stopping… pill moves from the screen's bottom to the window's with the morph.
+        static var pillMove: Animation {
+            .spring(response: Reshape.springResponse, dampingFraction: Reshape.springDamping)
+        }
+    }
+
+    /// The window's spinner (`Spinner`), drawn to board 30.
+    enum Spinner {
+        static let size = Space.l
+        static let spokes = 8
+        static let spokeWidth: CGFloat = 1.8
+        static let spokeLength: CGFloat = 4.6
+        /// From the centre to a spoke's middle.
+        static let spokeOffset: CGFloat = 5.2
+        static let faintest = 0.25
+        /// The brightest spoke moves on this often, in seconds.
+        static let step: TimeInterval = 0.1
+    }
+
+    /// The emulators menu above "Choose another emulator" (board 6; above the link since the
+    /// small window, board 30): a menu panel, this far from the link.
     enum AvdMenu {
         static let gap = Space.xxs
     }
@@ -416,6 +459,10 @@ enum Theme {
         static let screenOff = T.App.Pane.Colour.screenOff.nsColor
         /// The screen with nothing on it (no emulator, starting, booting): neutral step 2.
         static let screenEmpty = T.Scale.Neutral.step2.nsColor
+        /// The small window's device picture (board 30): accent step 9 at the top to step 8 at the
+        /// bottom in light, the other way round in dark.
+        static let pictureTop = split(light: T.Scale.Accent.step9, dark: T.Scale.Accent.step8)
+        static let pictureBottom = split(light: T.Scale.Accent.step8, dark: T.Scale.Accent.step9)
         /// The secondary capsule on the empty screen (Show emulators in Finder, Stop).
         static let screenSecondary = T.Colour.Role.actionSecondary.nsColor
         static let screenSecondaryEdge = T.Colour.Role.hairline.nsColor

@@ -553,36 +553,56 @@ struct NoticePill: View {
         VStack {
             Spacer(minLength: 0)
             if let notice = model.notice {
-                HStack(spacing: Theme.Notice.gap) {
-                    if model.noticeIsBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                            .colorScheme(.dark)
-                    }
-                    Text(notice.text)
-                        .font(Theme.Typeface.notice)
-                        .foregroundStyle(Color(nsColor: Theme.Palette.toolText))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .padding(.horizontal, Theme.Notice.paddingH)
-                .frame(height: Theme.Notice.height)
-                .background(Capsule().fill(Color(nsColor: Theme.Palette.toolSurface)))
-                .overlay(
-                    Capsule().strokeBorder(Color(nsColor: Theme.Palette.toolHairline), lineWidth: Theme.Notice.hairline)
-                )
-                .shadow(
-                    color: .black.opacity(Theme.Notice.shadowOpacity), radius: Theme.Notice.shadowRadius,
-                    y: Theme.Notice.shadowY
-                )
-                .padding(.bottom, Theme.Notice.bottomInset)
-                .padding(.horizontal, Theme.Notice.sideInset)
-                .transition(.opacity)
-                .accessibilityElement(children: .combine)
+                InkPill(text: notice.text, isBusy: model.noticeIsBusy)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.easeOut(duration: Theme.Notice.fadeDuration), value: model.notice)
         .allowsHitTesting(false)
+    }
+}
+
+/// Starting… and Stopping…, in the notice's pill and place (board 30).
+struct StatusPill: View {
+    let text: String
+
+    var body: some View {
+        InkPill(text: text, isBusy: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .allowsHitTesting(false)
+    }
+}
+
+/// The pill itself: one line on ink in both modes, with a spinner while its work runs.
+private struct InkPill: View {
+    let text: String
+    let isBusy: Bool
+
+    var body: some View {
+        HStack(spacing: Theme.Notice.gap) {
+            if isBusy {
+                Spinner(colour: Theme.Palette.toolText)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(Theme.Typeface.notice)
+                .foregroundStyle(Color(nsColor: Theme.Palette.toolText))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.horizontal, Theme.Notice.paddingH)
+        .frame(height: Theme.Notice.height)
+        .background(Capsule().fill(Color(nsColor: Theme.Palette.toolSurface)))
+        .overlay(
+            Capsule().strokeBorder(Color(nsColor: Theme.Palette.toolHairline), lineWidth: Theme.Notice.hairline)
+        )
+        .shadow(
+            color: .black.opacity(Theme.Notice.shadowOpacity), radius: Theme.Notice.shadowRadius,
+            y: Theme.Notice.shadowY
+        )
+        .padding(.bottom, Theme.Notice.bottomInset)
+        .padding(.horizontal, Theme.Notice.sideInset)
+        .accessibilityElement(children: .combine)
     }
 }

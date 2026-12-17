@@ -4,21 +4,30 @@ import SwiftUI
 import os
 
 /// Moves the window and the drawn device together from one layout to another on
-/// `motion.spring.slideIn`, one display refresh at a time (board 27's reshape).
+/// `motion.spring.slideIn`, one display refresh at a time (board 27's reshape, and the window's
+/// growing and shrinking, board 30).
 ///
 /// The same approach as `FrameSlide`: a display link steps a spring and sets the window's
 /// frame. At each step the device frame is laid out part way (`DeviceFrameLayout.interpolated`)
 /// and handed to `onStep` before the window takes the matching size, so the two are drawn in
-/// the same transaction. The window keeps its top edge and horizontal centre, moving only
-/// to stay on its display. A new target while running starts from where the window is, so it
-/// never jumps.
+/// the same transaction. The target frame is the caller's: a reshape keeps the top edge
+/// (`frameKeepingTop`), growing and shrinking keep the window's spot (`WindowSpot`). On the way
+/// the window's centre moves in a straight line for a size change, its top edge for a reshape.
+/// A new target while running starts from where the window is, so it never jumps.
 @MainActor
 final class WindowMorph: NSObject {
+    /// What the window keeps on its way to the target.
+    enum Anchor {
+        case top
+        case centre
+    }
+
     private weak var window: PaneWindow?
     private let from: DeviceFrameLayout
     private let to: DeviceFrameLayout
     private let startFrame: NSRect
     private let targetFrame: NSRect
+    let anchor: Anchor
     private let onStep: (DeviceFrameLayout) -> Void
     private let onSettled: () -> Void
     private let spring = Spring(response: Theme.Reshape.springResponse, dampingRatio: Theme.Reshape.springDamping)
@@ -35,7 +44,7 @@ final class WindowMorph: NSObject {
     private(set) var current: DeviceFrameLayout
 
     init(
-        window: PaneWindow, from: DeviceFrameLayout, to: DeviceFrameLayout,
+        window: PaneWindow, from: DeviceFrameLayout, to: DeviceFrameLayout, targetFrame: NSRect, anchor: Anchor,
         onStep: @escaping (DeviceFrameLayout) -> Void, onSettled: @escaping () -> Void
     ) {
         self.window = window
@@ -45,7 +54,8 @@ final class WindowMorph: NSObject {
         self.onSettled = onSettled
         current = from
         startFrame = window.frame
-        targetFrame = window.frameKeepingTop(forContentSize: to.windowContentSize, from: window.frame)
+        self.targetFrame = targetFrame
+        self.anchor = anchor
     }
 
     var isRunning: Bool { link != nil }
@@ -96,14 +106,18 @@ final class WindowMorph: NSObject {
         onSettled()
     }
 
-    /// The window frame for a step: the content size of the part-way layout, with the top edge
-    /// and the centre moving from where they were to where the target puts them.
+    /// The window frame for a step: the content size of the part-way layout, with the anchor
+    /// (the top edge or the centre) moving from where it was to where the target puts it.
     private func frame(at progress: CGFloat, layout: DeviceFrameLayout) -> NSRect {
         guard let window else { return targetFrame }
         let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: layout.windowContentSize)).size
         let midX = startFrame.midX + (targetFrame.midX - startFrame.midX) * progress
-        let top = startFrame.maxY + (targetFrame.maxY - startFrame.maxY) * progress
-        return NSRect(x: midX - size.width / 2, y: top - size.height, width: size.width, height: size.height)
+        let y: CGFloat
+        switch anchor {
+        case .top: y = startFrame.maxY + (targetFrame.maxY - startFrame.maxY) * progress - size.height
+        case .centre: y = startFrame.midY + (targetFrame.midY - startFrame.midY) * progress - size.height / 2
+        }
+        return NSRect(x: midX - size.width / 2, y: y, width: size.width, height: size.height)
     }
 }
 
@@ -111,13 +125,14 @@ extension PaneWindow {
     /// The frame for a new content size with the top edge and horizontal centre of `frame`
     /// kept, moved only as far as needed to stay on the window's display. The centre is the one
     /// the last reshape asked for while the window is within rounding of it (`HeldCentre`);
-    /// callers place the returned frame.
-    func frameKeepingTop(forContentSize size: CGSize, from frame: NSRect) -> NSRect {
+    /// callers place the returned frame. `staysOnDisplay`: off gives the frame as it would be
+    /// with room for it, which is where the window belongs.
+    func frameKeepingTop(forContentSize size: CGSize, from frame: NSRect, staysOnDisplay: Bool = true) -> NSRect {
         let newFrame = frameRect(forContentRect: NSRect(origin: .zero, size: size))
         let centre = heldCentre.centre(for: frame)
         heldCentre.placed(at: centre)
         var origin = CGPoint(x: centre - newFrame.width / 2, y: frame.maxY - newFrame.height)
-        if let visible = screen?.visibleFrame {
+        if staysOnDisplay, let visible = screen?.visibleFrame {
             origin.x = min(max(origin.x, visible.minX), visible.maxX - newFrame.width)
             origin.y = min(max(origin.y, visible.minY), visible.maxY - newFrame.height)
         }

@@ -33,22 +33,36 @@ import Testing
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(settings.sizeMode(for: "a") == nil)
         settings.setSizeMode(.pixel, for: "a")
-        settings.setWindowTopLeft(CGPoint(x: 40, y: 900), for: "a")
+        settings.setWindowSpot(WindowSpot(centre: CGPoint(x: 40, y: 900)), for: "a")
         settings.setLocation(DeviceLocation(latitude: 12.9716, longitude: 77.5946), for: "a")
         for index in 1...10 { settings.addRecentLink("https://a.b/\(index)", for: "a") }
         #expect(settings.sizeMode(for: "a") == .pixel)
-        #expect(settings.windowTopLeft(for: "a") == CGPoint(x: 40, y: 900))
+        #expect(settings.windowSpot(for: "a", fullSize: .zero)?.centre == CGPoint(x: 40, y: 900))
+        #expect(settings.hasWindowSpot(for: "a") && !settings.hasWindowSpot(for: "b"))
         #expect(settings.location(for: "a") == DeviceLocation(latitude: 12.9716, longitude: 77.5946))
         #expect(settings.recentLinks(for: "a").links.count == RecentLinks.limit)
         #expect(settings.recentLinks(for: "a").links.first == "https://a.b/10")
         #expect(settings.sizeMode(for: "b") == nil)
-        #expect(settings.windowTopLeft(for: "b") == nil)
+        #expect(settings.windowSpot(for: "b", fullSize: .zero) == nil)
         #expect(settings.location(for: "b") == nil)
         #expect(settings.recentLinks(for: "b").links.isEmpty)
         settings.setSizeMode(nil, for: "a")
         settings.setLocation(nil, for: "a")
         #expect(settings.sizeMode(for: "a") == nil)
         #expect(settings.location(for: "a") == nil)
+    }
+
+    /// Versions before the small window saved the top left corner of the full window.
+    @Test func anOldWindowPlaceIsConvertedOnce() {
+        let (settings, defaults, name) = scratch()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set([40.0, 900.0], forKey: "windowTopLeft.a")
+        #expect(settings.hasWindowSpot(for: "a"))
+        let spot = settings.windowSpot(for: "a", fullSize: CGSize(width: 400, height: 800))
+        #expect(spot?.centre == CGPoint(x: 240, y: 500))
+        // The size it was converted with no longer matters.
+        #expect(settings.windowSpot(for: "a", fullSize: CGSize(width: 10, height: 10)) == spot)
+        #expect(defaults.object(forKey: "windowTopLeft.a") == nil)
     }
 
     @Test func lastRecordingIsForgottenOnceTheFileIsGone() throws {

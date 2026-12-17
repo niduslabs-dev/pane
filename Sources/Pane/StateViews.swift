@@ -2,129 +2,80 @@ import AppKit
 import PaneCore
 import SwiftUI
 
-/// No emulator running (canvas option A): the frame stays, and the dark screen offers Start for
-/// the selected AVD. With two or more AVDs, "Choose another emulator" opens their menu (one of
-/// Pane's menu panels) under the link.
-struct NoEmulatorScreen: View {
-    let model: PaneModel
-    @State private var linkFrame = CGRect.zero
-
-    var body: some View {
-        if model.avds.isEmpty {
-            noEmulatorsSetUp
-        } else {
-            startScreen
-        }
-    }
-
-    /// No emulators at all (board 3): nothing to start, so the screen says so and offers the
-    /// folder instead.
-    private var noEmulatorsSetUp: some View {
-        VStack(spacing: Theme.Screen.lineGap) {
-            Text("No emulators set up.")
-                .font(Theme.Typeface.screenTitle)
-                .foregroundStyle(Color(nsColor: Theme.Palette.screenTitle))
-            Text("Create one in Android Studio's Device Manager.")
-                .font(Theme.Typeface.screenMeta)
-                .foregroundStyle(Color(nsColor: Theme.Palette.screenMeta))
-            Button("Show emulators in Finder") { model.onCommand(.showEmulatorsInFinder) }
-                .buttonStyle(ScreenSecondaryCapsuleStyle())
-                .padding(.top, Theme.Screen.actionGap)
-        }
-        .multilineTextAlignment(.center)
-        .dropStateContent(model.drop)
-        .padding(.horizontal, Theme.Screen.horizontalPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: Theme.Palette.screenEmpty))
-    }
-
-    private var startScreen: some View {
-        VStack(spacing: Theme.Screen.lineGap) {
-            Text("No emulator running.")
-                .font(Theme.Typeface.screenTitle)
-                .foregroundStyle(Color(nsColor: Theme.Palette.screenTitle))
-            Text(model.selectedAVD?.summary ?? "No emulators set up.")
-                .font(Theme.Typeface.screenMeta)
-                .foregroundStyle(Color(nsColor: Theme.Palette.screenMeta))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Button("Start") { model.startSelectedEmulator() }
-                .buttonStyle(CapsuleButtonStyle(horizontalPadding: Theme.Capsule.startPadding))
-                .disabled(model.selectedAVD == nil)
-                .accessibilityIdentifier("screen-start")
-                .padding(.top, Theme.Screen.actionGap)
-            if let problem = model.startProblem {
-                Text(problem)
-                    .font(Theme.Typeface.screenMeta)
-                    .foregroundStyle(Color(nsColor: Theme.Palette.screenMeta))
-                    .padding(.top, Theme.Screen.linkGap)
-            }
-            if model.avds.count >= 2 {
-                Button {
-                    model.onShowEmulators(CGPoint(x: linkFrame.midX, y: linkFrame.maxY + Theme.AvdMenu.gap))
-                } label: {
-                    Text("Choose another emulator")
-                        .font(Theme.Typeface.link)
-                        .foregroundStyle(Color(nsColor: Theme.Palette.screenLink))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .buttonStyle(.plainRow)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("screen-choose-emulator")
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { linkFrame = proxy.frame(in: .global) }
-                            .onChange(of: proxy.frame(in: .global)) { _, frame in linkFrame = frame }
-                    }
-                )
-                .padding(.top, Theme.Screen.linkGap)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .dropStateContent(model.drop)
-        .padding(.horizontal, Theme.Screen.horizontalPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: Theme.Palette.screenEmpty))
-    }
-}
-
-/// Starting or booting: a spinner and a `blurSwap` status line on the dark screen.
+/// Starting or booting: a spinner and a `blurSwap` status line, with Stop on a slow start. It
+/// fills the small window, or the device's empty screen when the window kept its full size
+/// (Restart, Reconnecting…).
 struct ProgressScreen: View {
     let model: PaneModel
+    @FocusState private var stopIsFocused: Bool
 
     var body: some View {
         VStack(spacing: Theme.Screen.progressGap) {
-            ProgressView()
-                .controlSize(.small)
-                .colorScheme(.dark)
+            Spinner(colour: Theme.Palette.screenMeta)
             StatusLine(text: statusText)
                 .font(Theme.Typeface.status)
                 .foregroundStyle(Color(nsColor: Theme.Palette.screenMeta))
-            if isSlowStart {
+            if model.offersStop {
                 Button("Stop") { model.stopStarting() }
                     .buttonStyle(ScreenSecondaryCapsuleStyle())
+                    .keyboardShortcut(model.menu == nil ? .defaultAction : nil)
+                    .accessibilityIdentifier("screen-stop")
+                    .modifier(FocusRing(isFocused: stopIsFocused, shape: Capsule()))
+                    .nidusFocusable($stopIsFocused, enabled: true) { model.stopStarting() }
+                    .onAppear { stopIsFocused = model.isSmall }
+                    .onChange(of: model.startFocusRequests) { stopIsFocused = true }
                     .padding(.top, Theme.Screen.actionGap - Theme.Screen.progressGap)
                     .transition(.opacity)
             }
         }
         .padding(.horizontal, Theme.Screen.horizontalPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: Theme.Palette.screenEmpty))
-        .animation(.easeOut(duration: Theme.StatusSwap.fadeDuration), value: isSlowStart)
+        .animation(.easeOut(duration: Theme.StatusSwap.fadeDuration), value: model.offersStop)
     }
 
-    /// A start that hasn't answered after 30 s: the line says so and Stop appears (board 4).
-    private var isSlowStart: Bool { model.status == .starting && model.isSlowStart }
-
+    /// A start that isn't live 30 s after the press says so, and Stop appears.
     private var statusText: String {
         switch model.status {
-        case .starting: model.isSlowStart ? "Still starting. This can take a minute." : "Starting \(model.title)…"
-        case .booting: "Booting Android…"
-        case .shuttingDown: "Shutting down \(model.title)…"
+        case .starting, .booting:
+            if model.isSlowStart {
+                "Still starting. This can take a minute."
+            } else if model.status == .starting {
+                "Starting \(model.title)…"
+            } else {
+                "Booting Android…"
+            }
         default: model.reconnectAttempt > 0 ? "Reconnecting…" : "Connecting…"
         }
+    }
+}
+
+/// The small spinner in a colour of its own (board 30): macOS's takes no tint and is too faint to
+/// see on the light window (about 1.5:1). Eight spokes, the brightest stepping round.
+struct Spinner: View {
+    let colour: NSColor
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: Theme.Spinner.step)) { context in
+            let spokes = Theme.Spinner.spokes
+            let leading = Int(context.date.timeIntervalSinceReferenceDate / Theme.Spinner.step) % spokes
+            ZStack {
+                ForEach(0..<spokes, id: \.self) { spoke in
+                    // The leading spoke is solid; each one behind it is fainter.
+                    let behind = (leading - spoke + spokes) % spokes
+                    let strength = 1 - Double(behind) / Double(spokes - 1)
+                    Capsule()
+                        .fill(Color(nsColor: colour))
+                        .opacity(Theme.Spinner.faintest + (1 - Theme.Spinner.faintest) * strength)
+                        .frame(width: Theme.Spinner.spokeWidth, height: Theme.Spinner.spokeLength)
+                        .offset(y: -Theme.Spinner.spokeOffset)
+                        .rotationEffect(.degrees(360 * Double(spoke) / Double(spokes)))  // design-ok: a full turn
+                }
+            }
+        }
+        .frame(width: Theme.Spinner.size, height: Theme.Spinner.size)
+        .accessibilityElement()
+        .accessibilityLabel("In progress")
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
@@ -138,6 +89,7 @@ struct StatusLine: View {
         ZStack {
             Text(text)
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .id(text)
                 .transition(reduceMotion ? .opacity : .blurSwap)
         }

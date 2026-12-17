@@ -2,13 +2,47 @@ import PaneCore
 import SwiftUI
 
 /// The whole window content: the title bar, the drawn device and the toolbar under it, laid out
-/// from the model's `DeviceFrameLayout` so the window is exactly the board's shape for any size.
+/// from the model's `DeviceFrameLayout` so the window is exactly the board's shape for any size,
+/// or the small window's content while nothing runs (`SmallWindowContent`). The two crossfade
+/// as the window grows and shrinks. The device stays in the window, unseen, while it is small:
+/// the model reads the window and its display through the screen's view.
 /// The chrome (`TitleBar`, `DeviceToolbar`) lives in `Chrome.swift` and only reads the model.
 struct PaneContentView: View {
     let model: PaneModel
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     var body: some View {
         let layout = model.shownLayout
+        let reduceMotion = MotionOptions.reduceMotion(systemReduceMotion)
+        ZStack(alignment: .topLeading) {
+            full(layout)
+                .animation(Theme.SmallWindow.fade) { $0.opacity(model.isSmall ? 0 : 1) }
+                .allowsHitTesting(!model.isSmall)
+                .accessibilityHidden(model.isSmall)
+            if model.isSmall {
+                SmallWindowContent(model: model)
+                    .transition(.opacity.animation(Theme.SmallWindow.fade))
+            }
+            if let pill = model.statusPill {
+                // Over the device's screen, then at the small window's bottom edge.
+                let lift = model.isSmall ? 0 : layout.windowContentSize.height - layout.screenRect.maxY
+                StatusPill(text: pill)
+                    .animation(reduceMotion ? nil : Theme.SmallWindow.pillMove) { $0.offset(y: -lift) }
+                    .transition(.opacity.animation(Theme.SmallWindow.fade))
+            } else if model.isSmall {
+                NoticePill(model: model)
+            }
+            if let menu = model.menu {
+                PaneMenuLayer(model: model, menu: menu)
+            }
+        }
+        .frame(
+            width: layout.windowContentSize.width, height: layout.windowContentSize.height, alignment: .topLeading
+        )
+        .displayOptions()
+    }
+
+    private func full(_ layout: DeviceFrameLayout) -> some View {
         ZStack(alignment: .topLeading) {
             TitleBar(model: model)
                 .frame(width: layout.windowContentSize.width, height: Theme.Window.titleRowHeight)
@@ -23,17 +57,16 @@ struct PaneContentView: View {
             } else {
                 DeviceFrameView(model: model, layout: layout)
             }
-            DeviceToolbar(model: model)
-                .frame(width: layout.windowContentSize.width, height: Theme.Toolbar.bandHeight)
-                .offset(y: layout.windowContentSize.height - Theme.Toolbar.bandHeight)
-            if let menu = model.menu {
-                PaneMenuLayer(model: model, menu: menu)
+            // Shut Down takes the toolbar away at once.
+            if model.sizeRule.size == .full {
+                DeviceToolbar(model: model)
+                    .frame(width: layout.windowContentSize.width, height: Theme.Toolbar.bandHeight)
+                    .offset(y: layout.windowContentSize.height - Theme.Toolbar.bandHeight)
             }
         }
         .frame(
             width: layout.windowContentSize.width, height: layout.windowContentSize.height, alignment: .topLeading
         )
-        .displayOptions()
     }
 }
 
@@ -84,20 +117,20 @@ struct DeviceFrameView: View {
         let rect = layout.screenRect
         ZStack {
             ScreenRepresentable(view: model.screenView, cornerRadius: layout.screenRadius)
-            Group {
-                switch model.status {
-                case .noEmulator: NoEmulatorScreen(model: model)
-                case .starting, .booting, .connecting, .shuttingDown: ProgressScreen(model: model)
-                case .live, .failed: EmptyView()
-                }
+            // A restart or a lost connection, at full size. Stopping leaves the screen black.
+            if !model.isSmall, [.starting, .booting, .connecting].contains(model.status) {
+                ProgressScreen(model: model)
+                    .background(Color(nsColor: Theme.Palette.screenEmpty))
             }
             // Tools draw again once the new shape's frame is in.
             if model.status == .live, model.reshape.acceptsInput {
                 ToolOverlay(tools: model.tools)
             }
             CaptureFlash(model: model)
-            NoticePill(model: model)
-            DropLayer(drop: model.drop, screenRadius: layout.screenRadius)
+            if !model.isSmall {
+                if model.statusPill == nil { NoticePill(model: model) }
+                DropLayer(drop: model.drop, screenRadius: layout.screenRadius)
+            }
         }
         .frame(width: rect.width, height: rect.height)
         .coordinateSpace(.named(DropLayer.space))

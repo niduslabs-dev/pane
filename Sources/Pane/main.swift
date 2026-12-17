@@ -109,13 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         controller.start(activate: activate)
         // A second window with no remembered place sits a step right of and below the one in
         // front, as new windows do.
-        if let front, front !== controller,
-            controller.model.shownAVDName.flatMap(PaneSettings.shared.windowTopLeft(for:)) == nil
-        {
-            let frame = front.window.frame
-            controller.window.setFrameTopLeftPoint(
-                CGPoint(x: frame.minX + Theme.Window.cascadeStep, y: frame.maxY - Theme.Window.cascadeStep))
-        }
+        if let front, front !== controller { controller.cascade(from: front) }
         return controller
     }
 
@@ -434,7 +428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func chooseSize(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = ScreenSizeMode(rawValue: raw) else { return }
-        activeController?.model.applySize(mode)
+        activeController?.model.applySize(mode, byUser: true)
     }
 
     @objc func zoomIn(_ sender: Any?) { activeController?.model.zoom(in: true) }
@@ -451,9 +445,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let model, let raw = item.representedObject as? String, let mode = ScreenSizeMode(rawValue: raw)
             else { return false }
             item.state = model.sizeMode == mode ? .on : .off
-            return model.isAvailable(mode)
-        case #selector(zoomIn(_:)): return model?.canZoom(in: true) ?? false
-        case #selector(zoomOut(_:)): return model?.canZoom(in: false) ?? false
+            return model.status == .live && model.isAvailable(mode)
+        case #selector(zoomIn(_:)): return model?.status == .live && model?.canZoom(in: true) == true
+        case #selector(zoomOut(_:)): return model?.status == .live && model?.canZoom(in: false) == true
         case #selector(checkForUpdates(_:)): return updates.canCheck
         default: return true
         }
@@ -494,12 +488,12 @@ final class PaneWindow: NSWindow {
     init(model: PaneModel, onMore: @escaping () -> Void) {
         toolbarController = TitlebarToolbar(onMore: onMore)
         self.model = model
-        let size = model.layout.windowContentSize
+        let size = model.shownLayout.windowContentSize
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        title = "Pane"
+        title = model.title
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         titlebarSeparatorStyle = .none
@@ -563,6 +557,18 @@ final class PaneWindow: NSWindow {
         setFrame(frameKeepingTop(forContentSize: size, from: frame), display: true, animate: false)
     }
 
+    /// Whether the content is `size`, give or take the window server's rounding to whole points.
+    func hasContentSize(_ size: CGSize) -> Bool {
+        let content = contentRect(forFrameRect: frame).size
+        return abs(content.width - size.width) < 1 && abs(content.height - size.height) < 1
+    }
+
+    /// The small window has one size: no resize edges, and the green button is dimmed.
+    func setResizable(_ resizable: Bool) {
+        guard styleMask.contains(.resizable) != resizable else { return }
+        if resizable { styleMask.insert(.resizable) } else { styleMask.remove(.resizable) }
+    }
+
     /// Where the system's traffic lights end, in content coordinates, so the title can sit
     /// after them without assuming their size.
     var trafficLightsTrailingEdge: CGFloat? {
@@ -574,12 +580,19 @@ final class PaneWindow: NSWindow {
     /// rest (an inactive window).
     override func sendEvent(_ event: NSEvent) {
         if event.type == .mouseMoved { hosting?.reportPointer(event) }
+        // In the small window the keys are on its buttons, so an open menu takes them here,
+        // before Return could press Start under it.
+        if event.type == .keyDown || event.type == .keyUp, model.isSmall, model.menu != nil, attachedSheet == nil,
+            model.handleKey(event, isDown: event.type == .keyDown)
+        {
+            return
+        }
         // The title bar takes clicks before the content under it, so a click on the device
         // name is handed to the emulator switcher here.
         if event.type == .leftMouseDown, attachedSheet == nil {
             model.isTitleFocused = false
             let point = CGPoint(x: event.locationInWindow.x, y: frame.height - event.locationInWindow.y)
-            if model.switcherFrame.contains(point) {
+            if model.switcherHitFrame.contains(point) {
                 model.onShowSwitcher()
                 return
             }

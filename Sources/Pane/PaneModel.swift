@@ -27,7 +27,9 @@ final class PaneModel {
         case failed
     }
 
-    private(set) var status: Status = .noEmulator
+    private(set) var status: Status = .noEmulator {
+        didSet { statusChanged() }
+    }
     /// The AVD being shut down, for the title while `status` is `.shuttingDown`.
     private(set) var shuttingDownAVDName: String?
     private(set) var emulator: RunningEmulator?
@@ -50,8 +52,29 @@ final class PaneModel {
     private(set) var liveScreenSize: PixelSize?
     /// The device frame drawn while the window morphs to `layout`; nil when it isn't morphing.
     private(set) var morphLayout: DeviceFrameLayout?
-    /// What the window draws: the morph's step, else the layout.
-    var shownLayout: DeviceFrameLayout { morphLayout ?? layout }
+    /// What the window draws: the morph's step, else the layout, or the device fitted into the
+    /// small window (unseen, under its content). Its `windowContentSize` is the window's.
+    var shownLayout: DeviceFrameLayout { morphLayout ?? (isSmall ? smallLayout : layout) }
+    /// The device fitted into the small window, where the window's growing starts and its
+    /// shrinking ends.
+    var smallLayout: DeviceFrameLayout {
+        .fitted(in: Theme.SmallWindow.size, spec: frameSpec, deviceSize: deviceSize, quadrants: quadrants)
+    }
+    /// When the window is small and when it has the device's size (board 30b).
+    private(set) var sizeRule = WindowSizeRule(isRunning: false)
+    /// The window shows the small window's content. Set by the window as a size change begins,
+    /// a moment after the rule decides it when Shut Down shows its pill first.
+    private(set) var isSmall = true
+    /// The size rule changed its mind: the window takes the new size, starting from the layout
+    /// it drew before (set by the window).
+    @ObservationIgnored var onWindowSizeChange: ((DeviceFrameLayout) -> Void)?
+    /// How many `settling` steps are under way, the layout drawn before the first, and whether
+    /// the device's own size changed in them.
+    @ObservationIgnored private var settleDepth = 0
+    @ObservationIgnored private var layoutBeforeSettling: DeviceFrameLayout?
+    @ObservationIgnored private var resizeAfterSettling = false
+    /// The window, for its display before the screen's view is in it.
+    @ObservationIgnored weak var hostWindow: NSWindow?
     /// The reshape after a fold, unfold or turn (board 27): clicks wait until it has cleared.
     private(set) var reshape = ReshapeTransition()
     /// True while the device turns: the side buttons fade out and come back on their new edge.
@@ -83,12 +106,30 @@ final class PaneModel {
     /// A start that hasn't answered after `Theme.Timing.slowStart`: the line says so and
     /// offers Stop.
     private(set) var isSlowStart = false
+    @ObservationIgnored private var slowStartTask: Task<Void, Never>?
+    /// Start was just pressed: the Starting… pill shows before the device steps aside.
+    private(set) var showsStartingPill = false
+    @ObservationIgnored private var startingPillTask: Task<Void, Never>?
+    /// Bumped to put the keys back on Start (the small window became key, Esc closed a menu).
+    private(set) var startFocusRequests = 0
+
+    /// Stop shows on a slow start, until Android is up. Pane stops only an emulator it started;
+    /// while waiting for one started elsewhere to appear, Stop only gives up waiting.
+    var offersStop: Bool { isSlowStart && (status == .starting || (status == .booting && ownsEmulator)) }
 
     /// A short line over the bottom of the screen ("Copied.", "Saved to Desktop.", an error),
     /// or nil.
     private(set) var notice: CaptureNotice?
     /// True while the notice's work is still running, for its spinner.
     private(set) var noticeIsBusy = false
+    /// How long the notice stays once it can be seen: a status pill covers it until then.
+    @ObservationIgnored private var noticeHold: Duration?
+
+    /// The pill for a start or a shutdown under way, which takes the notice's place.
+    var statusPill: String? {
+        if status == .shuttingDown { return "Stopping…" }
+        return showsStartingPill ? "Starting…" : nil
+    }
 
     /// The device's theme and text size as last read, for the menus' ticks; nil when unknown.
     var deviceAppearance: DeviceAppearance?
@@ -125,6 +166,8 @@ final class PaneModel {
     /// Where the title's device name button is drawn (window content, y down), so the window
     /// can send a click there to the switcher, and whether the pointer is over it.
     @ObservationIgnored var switcherFrame = CGRect.zero
+    /// Where a click opens the switcher now: nowhere in the small window, which has no title.
+    var switcherHitFrame: CGRect { isSmall ? .zero : switcherFrame }
     private(set) var pointerOverTitle = false
     /// The keys are on the switcher's trigger: Esc closed the switcher and gave focus back to
     /// it, so Space, Return or Down opens it again. Any other key goes to the device (and
@@ -176,7 +219,8 @@ final class PaneModel {
     @ObservationIgnored private var hasFrame = false
     @ObservationIgnored private var isBooted = false
     /// The window resizes itself to this when the layout changes for any reason but a drag.
-    @ObservationIgnored var onWindowContentSizeChange: ((CGSize) -> Void)?
+    /// `byUser`: a size chosen in the Window menu, which moves the window's remembered centre.
+    @ObservationIgnored var onWindowContentSizeChange: ((_ size: CGSize, _ byUser: Bool) -> Void)?
     /// What the running screen stream was asked for, so a resize only restarts it on change.
     @ObservationIgnored private var streamRequest: StreamRequest?
     @ObservationIgnored private var restartFramesTask: Task<Void, Never>?
@@ -253,14 +297,83 @@ final class PaneModel {
     func start() {
         log.info(
             "Screenshots and recordings save to \(Self.captureFolder.path(percentEncoded: false), privacy: .public)")
+        settleDepth += 1
         reloadAVDs()
         startWatcher()
         refresh()
         applyRememberedSize()
+        // The window opens at the size that fits what it found; it isn't on screen yet.
+        sizeRule = WindowSizeRule(isRunning: emulator != nil)
+        isSmall = sizeRule.size == .small
+        layoutBeforeSettling = nil
+        resizeAfterSettling = false
+        settleDepth -= 1
         #if DEBUG
             if UserDefaults.standard.bool(forKey: "PaneTreatAsKey") { windowBecameKey() }
         #endif
     }
+
+    // MARK: The window's two sizes (board 30)
+
+    /// Runs steps that pass through states on their way to one (a switch goes through "nothing
+    /// running" before it connects) and only then decides the window's size, so the window
+    /// never shrinks and grows again.
+    private func settling(_ steps: () -> Void) {
+        if settleDepth == 0 { layoutBeforeSettling = shownLayout }
+        settleDepth += 1
+        steps()
+        settleDepth -= 1
+        if settleDepth == 0 { settleWindow() }
+    }
+
+    private func settleWindow() {
+        let before = layoutBeforeSettling ?? shownLayout
+        let resizes = resizeAfterSettling
+        layoutBeforeSettling = nil
+        resizeAfterSettling = false
+        if sizeRule.update(activity) {
+            menu = nil
+            onWindowSizeChange?(before)
+        } else if resizes, !isSmall, morphLayout == nil {
+            onWindowContentSizeChange?(layout.windowContentSize, false)
+        }
+    }
+
+    private var activity: WindowSizeRule.Activity {
+        switch status {
+        case .noEmulator: .stopped
+        case .shuttingDown: .stopping
+        case .starting, .connecting, .booting: .comingUp
+        case .live: .live
+        case .failed: .failed
+        }
+    }
+
+    private func statusChanged() {
+        if status != .starting { endStartingPill() }
+        if activity != .comingUp {
+            slowStartTask?.cancel()
+            slowStartTask = nil
+            isSlowStart = false
+        }
+        startNoticeTimer()
+        if settleDepth == 0 { settleWindow() }
+    }
+
+    /// The window begins to change size: from here it draws the small window's content, or
+    /// the device.
+    func showSmallWindow(_ small: Bool) {
+        guard isSmall != small else { return }
+        isSmall = small
+        if small {
+            isTitleFocused = false
+            pointerOverTitle = false
+            nearButton = nil
+        }
+    }
+
+    /// The small window has the keys: they go to Start.
+    func focusStart() { startFocusRequests += 1 }
 
     func reloadAVDs() {
         avds = AvdCatalog.list(in: Self.avdHome)
@@ -300,6 +413,10 @@ final class PaneModel {
             return
         }
         selectAVD(avd.name)
+        if let shutdown = Self.pendingShutdowns[avd.name] {
+            showStopping(avd.name, until: shutdown)
+            return
+        }
         guard runningAVDNames.contains(avd.name),
             let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first(where: {
                 $0.avdName == avd.name
@@ -329,7 +446,9 @@ final class PaneModel {
 
     /// Re-reads the registration folder: drops a gone emulator, attaches to a new one (the
     /// selected AVD's first, else any).
-    func refresh() {
+    func refresh() { settling { attachToRunning() } }
+
+    private func attachToRunning() {
         let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder)
         if let current = emulator, !running.contains(where: { $0.pid == current.pid }) {
             // Stopped from outside (`adb emu kill`, a crash): show Start, never relaunch it. The
@@ -349,8 +468,9 @@ final class PaneModel {
             if status == .noEmulator, UserDefaults.standard.bool(forKey: "PaneNoAutoAttach") { return }
         #endif
         let wanted = status == .starting ? launchedAVDName : selectedAVDName
-        // An emulator another window shows is that window's.
-        let free = running.filter { !isShownElsewhere($0.avdName) }
+        // An emulator another window shows is that window's, and one that is shutting down is
+        // on its way out.
+        let free = running.filter { !isShownElsewhere($0.avdName) && Self.pendingShutdowns[$0.avdName] == nil }
         if let next = free.first(where: { $0.avdName == wanted }) ?? (status == .starting ? nil : free.first) {
             connect(to: next)
         }
@@ -373,13 +493,41 @@ final class PaneModel {
     /// Start button calls this: Pane never starts an emulator on its own.
     func startSelectedEmulator() {
         log.info("Start pressed")
-        guard status != .shuttingDown else { return }
+        guard status == .noEmulator else { return }
         reloadAVDs()
         guard let avd = selectedAVD else {
             startProblem = "No emulators set up."
             return
         }
         launch(avdName: avd.name, profile: avd.profile)
+        guard status == .starting else { return }
+        beginSlowStartTimer()
+        showsStartingPill = true
+        startingPillTask = Task { [weak self] in
+            try? await Task.sleep(for: Theme.SmallWindow.startingPill)
+            guard !Task.isCancelled else { return }
+            self?.endStartingPill()
+        }
+    }
+
+    private func endStartingPill() {
+        startingPillTask?.cancel()
+        startingPillTask = nil
+        guard showsStartingPill else { return }
+        showsStartingPill = false
+        startNoticeTimer()
+    }
+
+    /// Counts a slow start from the press (or the attach request), through launching and
+    /// booting, until Android is up or the start ends.
+    private func beginSlowStartTimer() {
+        isSlowStart = false
+        slowStartTask?.cancel()
+        slowStartTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.slowStartDelay)
+            guard !Task.isCancelled else { return }
+            self?.isSlowStart = true
+        }
     }
 
     private func launch(avdName: String, profile: DeviceProfile) {
@@ -392,7 +540,6 @@ final class PaneModel {
         setProfile(profile, avd: avdName)
         launchedAVDName = avdName
         status = .starting
-        isSlowStart = false
         let withoutSound = settings.startsWithoutSound
         let snapshots = settings.snapshotMode
         let ticket = PendingLaunch()
@@ -405,7 +552,7 @@ final class PaneModel {
         let shutdown = Self.pendingShutdowns[avdName]
         startTask = Task { [weak self] in
             await shutdown?.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !ticket.stopPressed else { return }
             let launched: LaunchedEmulator
             do {
                 launched = try await EmulatorLauncher.launch(
@@ -414,7 +561,7 @@ final class PaneModel {
             } catch {
                 guard let self else { return }
                 if self.pendingLaunch === ticket { self.pendingLaunch = nil }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !ticket.stopPressed else { return }
                 self.log.error("Launch failed: \(String(describing: error), privacy: .public)")
                 self.startProblem = "The emulator didn't start."
                 self.forgetLaunch()
@@ -445,15 +592,12 @@ final class PaneModel {
     private func waitForStart(of avdName: String, launched: LaunchedEmulator?) {
         launchedAVDName = avdName
         status = .starting
-        isSlowStart = false
         startTask?.cancel()
         startTask = Task { [weak self] in
             let clock = ContinuousClock()
-            let began = clock.now
-            let deadline = began.advanced(by: Theme.Timing.startTimeout)
+            let deadline = clock.now.advanced(by: Theme.Timing.startTimeout)
             while !Task.isCancelled, clock.now < deadline {
                 guard let self, self.status == .starting else { return }
-                if clock.now - began >= Self.slowStartDelay { self.isSlowStart = true }
                 self.startWatcher()
                 self.refresh()
                 if let launched, !launched.isAlive, self.emulator == nil, self.status == .starting {
@@ -483,30 +627,81 @@ final class PaneModel {
         return Theme.Timing.slowStart
     }
 
-    /// Stop on a slow start: gives up waiting and shows Start again. An emulator Pane launched
-    /// is stopped (by PID); one started elsewhere is left alone.
+    /// Stop on a slow start, before or while Android boots. An emulator Pane launched is
+    /// stopped (by PID) and the Stopping… pill shows until it has gone; one started elsewhere
+    /// is left alone, and Pane only stops waiting for it.
     func stopStarting() {
+        if status == .booting {
+            guard ownsEmulator else { return }
+            log.info("Stop pressed while booting")
+            shutDownEmulator()
+            return
+        }
         guard status == .starting else { return }
         log.info("Stop pressed while starting")
         let launched = launchedEmulator
-        pendingLaunch?.stopPressed = true
+        let launch = pendingLaunch.flatMap { _ in startTask }
+        if let pendingLaunch {
+            // The launch isn't cancelled: it stops the emulator itself once the helper says
+            // which process it is.
+            pendingLaunch.stopPressed = true
+            startTask = nil
+        }
         pendingLaunch = nil
+        let avdName = launchedAVDName
         forgetLaunch()
-        isSlowStart = false
-        status = .noEmulator
-        guard let launched, launched.isAlive else { return }
-        let pid = launched.pid
-        Task {
+        guard let avdName else {
+            status = .noEmulator
+            return
+        }
+        if let launch {
+            Self.pendingShutdowns[avdName] = launch
+            showStopping(avdName, until: launch)
+        } else if let launched, launched.isAlive {
+            showStopping(avdName, until: Self.shutDown(avdName, pid: launched.pid, askToQuit: nil))
+        } else if let shutdown = Self.pendingShutdowns[avdName] {
+            // A restart that was still stopping the old emulator: it stays stopped.
+            showStopping(avdName, until: shutdown)
+        } else {
+            status = .noEmulator
+        }
+    }
+
+    /// Stops an emulator and remembers the shutdown until it has gone, so a Start for the same
+    /// AVD waits for it and no window attaches to it on its way out.
+    private static func shutDown(
+        _ avdName: String, pid: Int32, askToQuit: (@Sendable () async -> Void)?
+    ) -> Task<Void, Never> {
+        let shutdown = Task {
             _ = await EmulatorLauncher.stop(
                 pid: pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
-                pollInterval: Theme.Timing.stopPoll)
+                pollInterval: Theme.Timing.stopPoll, askToQuit: askToQuit)
+            _ = pendingShutdowns.removeValue(forKey: avdName)
+        }
+        pendingShutdowns[avdName] = shutdown
+        return shutdown
+    }
+
+    /// Shows the AVD stopping until `shutdown` is over, then Start.
+    private func showStopping(_ avdName: String, until shutdown: Task<Void, Never>) {
+        selectedAVDName = avdName
+        shuttingDownAVDName = avdName
+        status = .shuttingDown
+        Task { [weak self] in
+            await shutdown.value
+            if Self.pendingShutdowns[avdName] == shutdown { Self.pendingShutdowns[avdName] = nil }
+            guard let self, self.status == .shuttingDown, self.shuttingDownAVDName == avdName else { return }
+            self.shuttingDownAVDName = nil
+            self.status = .noEmulator
         }
     }
 
     /// Shows an AVD that something else is starting or has started (the emulator wrapper:
     /// `pane://attach?avd=` or `--attach`). Attaches if it is running, else waits for it. Never
     /// launches anything, and never stops the emulator on screen.
-    func requestAttach(avdName: String) {
+    func requestAttach(avdName: String) { settling { attachWhenRunning(avdName: avdName) } }
+
+    private func attachWhenRunning(avdName: String) {
         log.info("Attach requested for \(avdName, privacy: .public)")
         reloadAVDs()
         selectedAVDName = avdName
@@ -524,6 +719,7 @@ final class PaneModel {
         } else {
             launchedEmulator = nil
             waitForStart(of: avdName, launched: nil)
+            beginSlowStartTimer()
         }
     }
 
@@ -541,17 +737,18 @@ final class PaneModel {
         reconnectTask?.cancel()
         let avdName = current.avdName
         let profile = profile
+        selectedAVDName = avdName
         let quit = Self.quitRequest(for: current)
         log.info("Restarting \(avdName, privacy: .public), PID \(current.pid)")
         disconnect()
         Self.ownedEmulatorPIDs.remove(current.pid)
         status = .starting
         launchedAVDName = avdName
+        beginSlowStartTimer()
+        let shutdown = Self.shutDown(avdName, pid: current.pid, askToQuit: quit)
         startTask?.cancel()
         startTask = Task { [weak self] in
-            _ = await EmulatorLauncher.stop(
-                pid: current.pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
-                pollInterval: Theme.Timing.stopPoll, askToQuit: quit)
+            await shutdown.value
             guard let self, !Task.isCancelled else { return }
             self.launch(avdName: avdName, profile: profile)
         }
@@ -568,20 +765,10 @@ final class PaneModel {
         disconnect()
         Self.ownedEmulatorPIDs.remove(current.pid)
         forgetLaunch()
-        let avdName = current.avdName
-        shuttingDownAVDName = avdName
-        status = .shuttingDown
-        let quit = Self.quitRequest(for: current)
-        let shutdown = Task { [weak self] in
-            _ = await EmulatorLauncher.stop(
-                pid: current.pid, gracePeriod: Theme.Timing.stopGracePeriod, killWait: Theme.Timing.stopKillWait,
-                pollInterval: Theme.Timing.stopPoll, askToQuit: quit)
-            _ = Self.pendingShutdowns.removeValue(forKey: avdName)
-            guard let self, self.status == .shuttingDown, self.shuttingDownAVDName == avdName else { return }
-            self.shuttingDownAVDName = nil
-            self.status = .noEmulator
-        }
-        Self.pendingShutdowns[avdName] = shutdown
+        showStopping(
+            current.avdName,
+            until: Self.shutDown(
+                current.avdName, pid: current.pid, askToQuit: Self.quitRequest(for: current)))
     }
 
     /// The emulator switcher's "Show in this window": attaches to a running AVD at once; one
@@ -595,6 +782,10 @@ final class PaneModel {
             return
         }
         log.info("Switching to \(avdName, privacy: .public)")
+        settling { showAVD(avdName) }
+    }
+
+    private func showAVD(_ avdName: String) {
         reloadAVDs()
         reconnectTask?.cancel()
         reconnectAttempt = 0
@@ -604,7 +795,9 @@ final class PaneModel {
         startProblem = nil
         selectedAVDName = avdName
         if let avd = selectedAVD { setProfile(avd.profile, avd: avd.name) }
-        if let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first(where: {
+        if let shutdown = Self.pendingShutdowns[avdName] {
+            showStopping(avdName, until: shutdown)
+        } else if let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder).first(where: {
             $0.avdName == avdName
         }) {
             connect(to: running)
@@ -618,6 +811,8 @@ final class PaneModel {
         exportTask?.cancel()
         reconnectTask?.cancel()
         startTask?.cancel()
+        slowStartTask?.cancel()
+        endStartingPill()
         disconnect()
         watcher = nil
     }
@@ -645,7 +840,14 @@ final class PaneModel {
         noticeTask?.cancel()
         notice = line
         noticeIsBusy = busy
-        guard !busy else { return }
+        noticeHold = busy ? nil : hold
+        startNoticeTimer()
+    }
+
+    /// Counts the notice's time from when it can be seen: after a Starting… or Stopping… pill.
+    private func startNoticeTimer() {
+        guard let hold = noticeHold, statusPill == nil else { return }
+        noticeHold = nil
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: hold)
             guard let self, !Task.isCancelled else { return }
@@ -697,10 +899,16 @@ final class PaneModel {
             quadrants: quadrants, floor: Theme.Frame.minScreenHeight)
     }
 
-    /// Rebuilds the layout; the window follows unless the user is resizing it.
-    private func relayout(resizeWindow: Bool) {
+    /// Rebuilds the layout; the window follows unless the user is resizing it or it is small.
+    private func relayout(resizeWindow: Bool, byUser: Bool = false) {
         guard updateLayout() else { return }
-        if resizeWindow, morphLayout == nil { onWindowContentSizeChange?(layout.windowContentSize) }
+        if resizeWindow {
+            if settleDepth > 0 {
+                resizeAfterSettling = true
+            } else if !isSmall, morphLayout == nil {
+                onWindowContentSizeChange?(layout.windowContentSize, byUser)
+            }
+        }
         scheduleFrameRestart()
     }
 
@@ -718,7 +926,7 @@ final class PaneModel {
 
     /// The largest screen height that fits the window's display in the current shape.
     private var displayFitHeight: CGFloat? {
-        guard let available = screenView.window?.screen?.visibleFrame.size else { return nil }
+        guard let available = windowScreen?.visibleFrame.size else { return nil }
         return screenHeight(fitting: available, available: available)
     }
 
@@ -754,9 +962,12 @@ final class PaneModel {
 
     private var sizeAVDName: String? { emulator?.avdName ?? selectedAVD?.name }
 
+    /// The display the window is on, also before it is shown.
+    private var windowScreen: NSScreen? { (screenView.window ?? hostWindow)?.screen ?? NSScreen.main }
+
     /// The display the window is on, for Physical Size and Pixel Accurate.
     private var displayMetrics: DisplayMetrics? {
-        guard let screen = screenView.window?.screen ?? NSScreen.main else { return nil }
+        guard let screen = windowScreen else { return nil }
         let millimetres: CGFloat
         if let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
             millimetres = CGDisplayScreenSize(CGDirectDisplayID(number.uint32Value)).width
@@ -770,8 +981,7 @@ final class PaneModel {
     /// The screen's long side for a size, or nil when this display can't show it.
     private func longSide(for mode: ScreenSizeMode) -> CGFloat? {
         if mode == .fit {
-            guard let available = screenView.window?.screen?.visibleFrame.size ?? NSScreen.main?.visibleFrame.size
-            else { return nil }
+            guard let available = windowScreen?.visibleFrame.size else { return nil }
             return screenHeight(fitting: available, available: available)
         }
         guard let display = displayMetrics else { return nil }
@@ -784,11 +994,12 @@ final class PaneModel {
 
     /// Sizes the window for a Window menu size and remembers it for this AVD. Physical and
     /// Pixel sizes may be taller than the screen; the window then hangs off the bottom.
-    func applySize(_ mode: ScreenSizeMode) {
+    /// `byUser`: chosen in the Window menu, not re-applied by Pane.
+    func applySize(_ mode: ScreenSizeMode, byUser: Bool = false) {
         guard let side = longSide(for: mode) else { return }
         setSizeMode(mode)
         chosenScreenHeight = side
-        relayout(resizeWindow: true)
+        relayout(resizeWindow: true, byUser: byUser)
     }
 
     /// Re-applies the size after the window moved to another display or its scale changed.
@@ -823,7 +1034,7 @@ final class PaneModel {
         if let mode = ScreenSizeMode.allCases.first(where: {
             longSide(for: $0).map { abs($0 - next) <= tolerance } ?? false
         }) {
-            applySize(mode)
+            applySize(mode, byUser: true)
         }
     }
 
@@ -1056,7 +1267,8 @@ final class PaneModel {
         pendingFrame = nil
         if turned { withAnimation(Theme.Reshape.sideButtonFade) { hidesSideButtons = true } }
         screenView.beginVeil()
-        if let onReshape {
+        // The small window keeps its size: Android folded or turned while it booted.
+        if let onReshape, !isSmall {
             onReshape(from, layout, !reduceMotion)
         } else {
             reshapeSettled()
@@ -1225,10 +1437,12 @@ final class PaneModel {
             // Re-read the registration: a restarted emulator has a new port and token.
             let running = EmulatorDiscovery.runningEmulators(in: Self.registrationFolder)
             guard let fresh = running.first(where: { $0.pid == current.pid }) else {
-                self.emulator = nil
-                self.status = .noEmulator
-                self.reconnectAttempt = 0
-                self.refresh()
+                self.settling {
+                    self.emulator = nil
+                    self.status = .noEmulator
+                    self.reconnectAttempt = 0
+                    self.refresh()
+                }
                 return
             }
             self.emulator = nil
@@ -1318,6 +1532,9 @@ final class PaneModel {
 
     // MARK: Input
 
+    /// Clicks reach the device once the window and the screen have settled in their shape.
+    private var acceptsInput: Bool { reshape.acceptsInput && morphLayout == nil }
+
     private var mapping: ScreenMapping {
         ScreenMapping(
             screenRect: CGRect(origin: .zero, size: layout.screenRect.size), deviceSize: deviceSize,
@@ -1327,7 +1544,7 @@ final class PaneModel {
     private func handlePointer(_ phase: ScreenView.PointerPhase, at point: CGPoint) {
         log.debug("Pointer \(String(describing: phase), privacy: .public) at \(point.x), \(point.y)")
         // Clicks wait while the screen changes shape: what was under them moved.
-        guard reshape.acceptsInput else { return }
+        guard acceptsInput else { return }
         // While a tool is on, the screen's clicks are the tool's and never reach the device.
         if tools.isActive {
             tools.pointer(phase, at: point)
@@ -1360,7 +1577,7 @@ final class PaneModel {
 
     /// Scrolls by dragging a finger on the device's screen (see `ScrollGesture`).
     private func handleScroll(at point: CGPoint, deltaX: CGFloat, deltaY: CGFloat, phase: ScrollGesture.Phase?) {
-        guard let connection, status == .live, pressedAt == nil, !tools.isActive, reshape.acceptsInput else { return }
+        guard let connection, status == .live, pressedAt == nil, !tools.isActive, acceptsInput else { return }
         let gesturePhase: ScrollGesture.Phase
         var delta = CGVector(dx: deltaX, dy: deltaY)
         if let phase {
@@ -1404,7 +1621,11 @@ final class PaneModel {
             switch result {
             case .close:
                 closeMenu()
-                if menu.anchor == .title { isTitleFocused = true }
+                if isSmall {
+                    focusStart()
+                } else if menu.anchor == .title {
+                    isTitleFocused = true
+                }
             case .choose(let command): choose(command)
             case .handled: break
             case .ignored: if command { return false }
@@ -1645,14 +1866,14 @@ final class PaneModel {
 
     /// The pointer moved over the window (window coordinates, y down), or left it (nil).
     func pointerMoved(to point: CGPoint?) {
-        let overTitle = point.map(switcherFrame.contains) ?? false
+        let overTitle = point.map(switcherHitFrame.contains) ?? false
         if overTitle != pointerOverTitle { pointerOverTitle = overTitle }
         if tools.isActive {
             if nearButton != nil { nearButton = nil }
             tools.hover(at: point.map { CGPoint(x: $0.x - layout.screenRect.minX, y: $0.y - layout.screenRect.minY) })
             return
         }
-        let near = point.flatMap { layout.nearestButton(to: $0, within: Theme.Frame.buttonProximity) }
+        let near = isSmall ? nil : point.flatMap { layout.nearestButton(to: $0, within: Theme.Frame.buttonProximity) }
         if near != nearButton { nearButton = near }
     }
 
@@ -1667,7 +1888,7 @@ final class PaneModel {
     func setButton(_ button: FrameButton, isDown: Bool) {
         guard let connection else { return }
         if isDown {
-            guard !tools.isActive, reshape.acceptsInput else { return }
+            guard !tools.isActive, acceptsInput else { return }
             guard heldButtons.insert(button).inserted else { return }
         } else {
             guard heldButtons.remove(button) != nil else { return }

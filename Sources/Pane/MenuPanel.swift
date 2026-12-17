@@ -81,8 +81,8 @@ final class PaneMenu {
         case more
         /// Under the title's device name, left edges aligned.
         case title
-        /// Centred under a point in the window (the "Choose another emulator" link).
-        case below(CGPoint)
+        /// Centred above a point in the window (the "Choose another emulator" link).
+        case above(CGPoint)
     }
 
     let label: String
@@ -274,7 +274,7 @@ struct PaneMenuLayer: View {
     let menu: PaneMenu
 
     var body: some View {
-        let size = model.layout.windowContentSize
+        let size = model.shownLayout.windowContentSize
         let origin = panelOrigin(in: size)
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -312,8 +312,10 @@ struct PaneMenuLayer: View {
             point = CGPoint(x: size.width - Theme.Menu.moreTrailing - menu.width, y: Theme.Menu.moreTop)
         case .title:
             point = CGPoint(x: model.titleLeadingInset - Theme.TitleButton.paddingH, y: Theme.Menu.switcherTop)
-        case .below(let anchor):
-            point = CGPoint(x: anchor.x - menu.width / 2, y: anchor.y)
+        case .above(let anchor):
+            point = CGPoint(
+                x: anchor.x - menu.width / 2,
+                y: max(Theme.Window.titleRowHeight, anchor.y - menu.contentHeight))
         }
         return CGPoint(
             x: min(max(point.x, margin), max(margin, size.width - menu.width - margin)),
